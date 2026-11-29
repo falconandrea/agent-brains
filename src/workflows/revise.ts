@@ -52,6 +52,7 @@ import { hasPatchChanged, replayRunLog, replayVerifyFreeze, type Refusal } from 
 import {
   MAX_PLAN_REVISIONS,
   descriptionMarker,
+  findApprovedFeatureSlug,
   findExistingFeatureSlug,
   persistRejectedPlannerOutput,
   runFeatureWorkflow,
@@ -1052,7 +1053,17 @@ export async function runRevisionSessionCore(deps: RevisionSessionDeps): Promise
     }
 
     // --- 2. Locate artifacts and verify baseContract on disk (§10, §12) ---
-    const slug = findExistingFeatureSlug(cwd, eligibility.description);
+    // The replayed spec.approved hashes locate the approved pair exactly:
+    // after a collision it lives in a suffixed directory while an earlier PRD
+    // with the same description marker sits beside it — the marker scan alone
+    // would open that older pair and misreport the tamper check below. The
+    // marker scan stays as the fallback, so its two refusals keep their
+    // meaning: no marker evidence at all still refuses as "cannot find", and
+    // a pair whose files really changed still fails the hash comparison with
+    // the tamper refusal.
+    const slug =
+      findApprovedFeatureSlug(cwd, eligibility.spec) ??
+      findExistingFeatureSlug(cwd, eligibility.description);
     if (!slug) {
       return { kind: "refused", reason: "cannot find the approved PRD/tasks files with the description marker" };
     }

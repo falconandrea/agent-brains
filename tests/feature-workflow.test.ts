@@ -24,6 +24,7 @@ import type {
 } from "../src/ports.ts";
 import type { ReviewResult } from "../src/review.ts";
 import {
+  descriptionMarker,
   hasValidTaskList,
   runFeatureWorkflow,
   validatePlannerOutput,
@@ -1970,6 +1971,176 @@ test("a rerun whose TITLE is worded differently reuses its earlier directory", a
   );
 });
 
+test("a rerun preserves a pair whose tasks file was hand-written without a marker", async () => {
+  const description = "add invitations";
+  const { deps, cwd, agents } = harness(approvingResponder);
+  const dir = join(cwd, ".ai", "features", "add-invitations");
+  mkdirSync(dir, { recursive: true });
+  // The PRD is from this request's earlier (interrupted) attempt; the tasks
+  // file beside it was written by hand and carries no marker at all.
+  writeFileSync(
+    join(dir, "prd-add-invitations.md"),
+    `${descriptionMarker(description)}\n## PRD\nan earlier attempt\n`,
+    "utf8",
+  );
+  const handWrittenTasks = "# My own task list\n\n- step one\n- step two\n";
+  writeFileSync(join(dir, "tasks-add-invitations.md"), handWrittenTasks, "utf8");
+  const prdBefore = readFileSync(join(dir, "prd-add-invitations.md"));
+  const tasksBefore = readFileSync(join(dir, "tasks-add-invitations.md"));
+
+  // The planner TITLE "Add Invitations" slugifies to the occupied directory:
+  // this is the rerun that would rewrite both documents in place.
+  const outcome = await runFeatureWorkflow(deps, description, "run-hand-written-tasks");
+
+  assert.equal(outcome.status, "completed");
+  // Both original documents survive byte for byte.
+  assert.deepEqual(readFileSync(join(dir, "prd-add-invitations.md")), prdBefore);
+  assert.deepEqual(readFileSync(join(dir, "tasks-add-invitations.md")), tasksBefore);
+  // The new plan is written to the next free directory instead.
+  const fresh = join(cwd, ".ai", "features", "add-invitations-2");
+  const freshPrd = readFileSync(join(fresh, "prd-add-invitations-2.md"), "utf8");
+  const freshTasks = readFileSync(join(fresh, "tasks-add-invitations-2.md"), "utf8");
+  assert.ok(freshPrd.startsWith(descriptionMarker(description)));
+  assert.match(freshPrd, /Build the thing\./);
+  assert.ok(freshTasks.startsWith(descriptionMarker(description)));
+  // The developer planned against the fresh artifacts, not the hand-written ones.
+  assert.ok(agents.calls.find((c) => c.role === "developer")!.prompt.includes("Build the thing."));
+});
+
+test("the collision rules check the request description's marker, not the TITLE's", async () => {
+  const description = "add invitations";
+  const { deps, cwd } = harness(approvingResponder);
+  const dir = join(cwd, ".ai", "features", "add-invitations");
+  mkdirSync(dir, { recursive: true });
+  // BOTH pre-existing documents carry the TITLE's marker ("Add Invitations"),
+  // which is not this request's identity ("add invitations"). A regression
+  // that judges the collision candidates by the TITLE's marker would deem
+  // this pair ours and rewrite it in place — only the description marker
+  // keeps it rejected.
+  const titleMarker = descriptionMarker("Add Invitations");
+  writeFileSync(join(dir, "prd-add-invitations.md"), `${titleMarker}\n## PRD\nanother request's plan\n`, "utf8");
+  writeFileSync(join(dir, "tasks-add-invitations.md"), `${titleMarker}\n## TASKS\n- another request's tasks\n`, "utf8");
+  const prdBefore = readFileSync(join(dir, "prd-add-invitations.md"));
+  const tasksBefore = readFileSync(join(dir, "tasks-add-invitations.md"));
+
+  const outcome = await runFeatureWorkflow(deps, description, "run-title-marker-pair");
+
+  assert.equal(outcome.status, "completed");
+  assert.deepEqual(readFileSync(join(dir, "prd-add-invitations.md")), prdBefore);
+  assert.deepEqual(readFileSync(join(dir, "tasks-add-invitations.md")), tasksBefore);
+  assert.ok(
+    existsSync(join(cwd, ".ai", "features", "add-invitations-2", "prd-add-invitations-2.md")),
+    "a pair owned by the TITLE's marker must not be re-selected by the TITLE fallback",
+  );
+});
+
+// -- U14: a valid TITLE can slugify to "" (emoji-only, CJK-only) -------------
+
+const titledPlan = (title: string): AgentRunResult => ({
+  role: "planner",
+  text: `## TITLE\n${title}\n\n## PRD\nBuild the thing.\n\n## TASKS\n- T1 do it\n`,
+  aborted: false,
+});
+
+const emojiResponder = (req: AgentRunRequest): AgentRunResult =>
+  req.role === "planner"
+    ? titledPlan("🎉🎉🎉")
+    : req.role === "developer"
+      ? devResult
+      : reviewOf({ verdict: "approved", summary: "ok", issues: [] });
+
+test("an emoji-only TITLE falls back to the feature-<runId> base", async () => {
+  const { deps, cwd } = harness(emojiResponder);
+
+  const outcome = await runFeatureWorkflow(deps, "add invitations", "run-u14-emoji");
+
+  assert.equal(outcome.status, "completed");
+  const dir = join(cwd, ".ai", "features", "feature-run-u14-emoji");
+  const prd = readFileSync(join(dir, "prd-feature-run-u14-emoji.md"), "utf8");
+  assert.ok(prd.startsWith(descriptionMarker("add invitations")));
+  assert.match(prd, /Build the thing\./);
+  assert.ok(existsSync(join(dir, "tasks-feature-run-u14-emoji.md")));
+});
+
+test("a CJK-only TITLE falls back to the feature-<runId> base", async () => {
+  const { deps, cwd } = harness((req) =>
+    req.role === "planner"
+      ? titledPlan("機能追加")
+      : req.role === "developer"
+        ? devResult
+        : reviewOf({ verdict: "approved", summary: "ok", issues: [] }),
+  );
+
+  const outcome = await runFeatureWorkflow(deps, "add invitations", "run-u14-cjk");
+
+  assert.equal(outcome.status, "completed");
+  const dir = join(cwd, ".ai", "features", "feature-run-u14-cjk");
+  const prd = readFileSync(join(dir, "prd-feature-run-u14-cjk.md"), "utf8");
+  assert.ok(prd.startsWith(descriptionMarker("add invitations")));
+  assert.match(prd, /Build the thing\./);
+  assert.ok(existsSync(join(dir, "tasks-feature-run-u14-cjk.md")));
+});
+
+test("the feature-<runId> fallback obeys the collision rules", async () => {
+  const { deps, cwd } = harness(emojiResponder);
+  // Occupy the fallback name with a foreign pair first.
+  const dir = join(cwd, ".ai", "features", "feature-run-u14-collision");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "prd-feature-run-u14-collision.md"), "hand-written PRD\n", "utf8");
+  writeFileSync(join(dir, "tasks-feature-run-u14-collision.md"), "hand-written tasks\n", "utf8");
+  const prdBefore = readFileSync(join(dir, "prd-feature-run-u14-collision.md"));
+  const tasksBefore = readFileSync(join(dir, "tasks-feature-run-u14-collision.md"));
+
+  const outcome = await runFeatureWorkflow(deps, "add invitations", "run-u14-collision");
+
+  assert.equal(outcome.status, "completed");
+  // The occupied pair survives byte for byte.
+  assert.deepEqual(readFileSync(join(dir, "prd-feature-run-u14-collision.md")), prdBefore);
+  assert.deepEqual(readFileSync(join(dir, "tasks-feature-run-u14-collision.md")), tasksBefore);
+  // The collision rules picked the next free directory for the new plan.
+  const fresh = join(cwd, ".ai", "features", "feature-run-u14-collision-2");
+  const prd = readFileSync(join(fresh, "prd-feature-run-u14-collision-2.md"), "utf8");
+  assert.ok(prd.startsWith(descriptionMarker("add invitations")));
+  assert.match(prd, /Build the thing\./);
+  assert.ok(existsSync(join(fresh, "tasks-feature-run-u14-collision-2.md")));
+});
+
+test("resume after a collision reopens the approved suffixed pair, not the rejected one", async () => {
+  const description = "add invitations";
+  const { deps, cwd, agents, events } = harness(approvingResponder);
+  // The pre-collision pair: our PRD beside a hand-written tasks file.
+  const dir = join(cwd, ".ai", "features", "add-invitations");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "prd-add-invitations.md"),
+    `${descriptionMarker(description)}\n## PRD\nan earlier attempt\n`,
+    "utf8",
+  );
+  writeFileSync(join(dir, "tasks-add-invitations.md"), "# My own task list\n\n- step one\n", "utf8");
+
+  const first = await runFeatureWorkflow(deps, description, "run-collision-resume");
+  assert.equal(first.status, "completed");
+  assert.ok(existsSync(join(cwd, ".ai", "features", "add-invitations-2", "prd-add-invitations-2.md")));
+  const approved = events.find(
+    (e): e is Extract<WorkflowEvent, { type: "spec.approved" }> => e.type === "spec.approved",
+  );
+  assert.ok(approved, "the approved run recorded its spec.approved hashes");
+
+  // Resume the same run with the hashes the gate just emitted and no file
+  // touched: the marker scan alone would find the rejected pair's PRD first.
+  const outcome = await runFeatureWorkflow(
+    deps,
+    description,
+    "run-collision-resume",
+    resumeStateOf({ phase: "verify", spec: { prdSha: approved!.prdSha, tasksSha: approved!.tasksSha } }),
+  );
+
+  assert.equal(outcome.status, "completed", "the resumed run must find the approved pair");
+  const resumedReview = agents.calls.filter((c) => c.role === "reviewer").at(-1)?.prompt ?? "";
+  assert.match(resumedReview, /Build the thing\./, "the resumed run reads the approved suffixed pair");
+  assert.ok(!resumedReview.includes("My own task list"), "the rejected pre-collision pair stays out of the run");
+});
+
 test("an aborted child run cancels instead of pressing on", async () => {
   const { deps, agents } = harness((req) =>
     req.role === "planner"
@@ -1985,7 +2156,7 @@ test("an aborted child run cancels instead of pressing on", async () => {
 
 // -- resume re-entry (IDEAS.md "Resume mode for interrupted runs") -----------
 
-import { descriptionMarker, type ResumeState } from "../src/workflows/feature.ts";
+import type { ResumeState } from "../src/workflows/feature.ts";
 
 const DESCRIPTION = "add invitations";
 

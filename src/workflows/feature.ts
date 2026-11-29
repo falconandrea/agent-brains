@@ -325,10 +325,13 @@ export async function runFeatureWorkflow(
     // The planner is read-only by design: it returns the documents as text and the
     // orchestrator writes them. Always write this run's output — reusing files
     // left by an earlier, possibly rejected, run would hand the developer a plan
-    // the user never approved. The slug comes from the planner's non-empty English TITLE;
-    // a rerun of the same request reuses
-    // its earlier directory, found via the description marker — which also
-    // covers reruns whose TITLE gets worded differently.
+    // the user never approved. The slug comes from the planner's non-empty
+    // English TITLE. A rerun of the same request reuses its earlier directory
+    // only when BOTH documents on disk still carry the description marker
+    // (which also covers reruns whose TITLE gets worded differently): this
+    // caller rewrites the pair, so a matching PRD beside a hand-written,
+    // foreign or missing tasks document must be left untouched and the
+    // collision rules pick a free directory instead.
     const planValidation = validatePlannerOutput(plan.text);
     if (!planValidation.valid) {
       const rejected = persistRejectedPlannerOutput(deps.cwd, runId, plan.text);
@@ -341,12 +344,20 @@ export async function runFeatureWorkflow(
       };
     }
     const { title, prd, tasks } = planValidation.value;
-    const slug = findExistingFeatureSlug(deps.cwd, description) ?? featureSlug(deps.cwd, title);
+    // The directory is named from the TITLE, but its identity is the original
+    // request description: the ownership check stays on the description marker
+    // even in the `featureSlug` fallback, so a directory the pair check just
+    // rejected is never re-selected there. U14: a TITLE of only emoji or CJK
+    // characters slugifies to "" — base the directory on `feature-<runId>`
+    // with the same collision rules as any ordinary slug.
+    const marker = descriptionMarker(description);
+    const slug =
+      findOwnedFeatureSlug(deps.cwd, description) ??
+      featureSlug(deps.cwd, slugify(title) || `feature-${runId}`, marker);
     const featureDir = join(deps.cwd, ".ai", "features", slug);
     prdPath = join(featureDir, `prd-${slug}.md`);
     tasksPath = join(featureDir, `tasks-${slug}.md`);
     mkdirSync(featureDir, { recursive: true });
-    const marker = descriptionMarker(description);
     writeFileSync(prdPath, `${marker}\n${prd}`, "utf8");
     writeFileSync(tasksPath, `${marker}\n${tasks}`, "utf8");
 
@@ -437,8 +448,18 @@ export async function runFeatureWorkflow(
       human.notify(`pi-brain: plan revision ${revisionRound}/${MAX_PLAN_REVISIONS} applied to the same feature artifacts.`);
     }
   } else {
-    // In resume mode, re-locate the PRD/tasks files from the description marker.
-    const slug = findExistingFeatureSlug(deps.cwd, description);
+    // In resume mode, re-locate the approved pair. The spec.approved hashes
+    // replayed from the log identify it exactly: after a collision the
+    // approved pair lives in a suffixed directory while an earlier PRD with
+    // the same description marker still exists beside it — a marker scan
+    // alone would reopen that rejected pair and trip the tamper guard on
+    // untouched files. The marker scan stays as the fallback, so a pair
+    // whose files really changed still ends needs_human through the
+    // unchanged spec-tamper check, and logs predating the spec freeze (no
+    // replayed hashes) keep the marker lookup.
+    const slug =
+      (resume?.spec ? findApprovedFeatureSlug(deps.cwd, resume.spec) : null) ??
+      findExistingFeatureSlug(deps.cwd, description);
     if (!slug) {
       return {
         status: "needs_human",
@@ -884,13 +905,16 @@ export const descriptionMarker = (description: string): string =>
   `${DESCRIPTION_MARKER}${JSON.stringify(description)} -->`;
 
 /**
- * Two different requests can share the first six slug words. Reusing the
- * directory would silently overwrite an unrelated feature's documents, so a
- * collision with a *different* description gets a numeric suffix.
+ * Collision rules for choosing a feature directory. Two different requests
+ * can share the first six slug words, and reusing a directory would silently
+ * overwrite documents this run does not own, so every candidate whose
+ * existing documents do not all start with `marker` gets a numeric suffix,
+ * while a pair that is entirely ours is reused. The base comes from the
+ * planner TITLE (or `feature-<runId>` when the title slugifies to nothing,
+ * U14); `marker` is always the requesting description's marker, never the
+ * TITLE's.
  */
-export function featureSlug(cwd: string, description: string): string {
-  const base = slugify(description);
-  const marker = descriptionMarker(description);
+export function featureSlug(cwd: string, base: string, marker: string): string {
   for (let n = 1; n < 100; n += 1) {
     const slug = n === 1 ? base : `${base}-${n}`;
     const dir = join(cwd, ".ai", "features", slug);
@@ -907,11 +931,13 @@ export function featureSlug(cwd: string, description: string): string {
 }
 
 /**
- * A rerun of the same request must land in its earlier directory even when
- * the planner words the English TITLE differently this time. Every artifact
- * starts with the description marker, so scan for ours. Exported for the
+ * Locates a request's earlier directory by the description marker on its PRD
+ * — even when the planner words the English TITLE differently this time.
+ * PRD-only, for callers that only READ the artifacts. Exported for the
  * post-stop revision session (spec.md §7): the predecessor's slug locates the
- * artifacts a revision reads, archives and promotes.
+ * artifacts a revision reads, archives and promotes. A caller that REWRITES
+ * the pair must use `findOwnedFeatureSlug` instead, which requires both
+ * documents to belong to the request.
  */
 export function findExistingFeatureSlug(cwd: string, description: string): string | null {
   const root = join(cwd, ".ai", "features");
@@ -922,6 +948,56 @@ export function findExistingFeatureSlug(cwd: string, description: string): strin
     if (!statSync(dir).isDirectory()) continue;
     const prd = join(dir, `prd-${entry}.md`);
     if (existsSync(prd) && readFileSync(prd, "utf8").startsWith(marker)) return entry;
+  }
+  return null;
+}
+
+/**
+ * `findExistingFeatureSlug` for writers: the entry is returned only when BOTH
+ * documents on disk still carry the description marker. runFeatureWorkflow
+ * rewrites the pair on reuse, so a matching PRD beside a hand-written,
+ * foreign or missing tasks document must make the caller treat the directory
+ * as taken (the collision rules of `featureSlug` then pick a fresh directory)
+ * instead of silently destroying the rest of the pair.
+ */
+export function findOwnedFeatureSlug(cwd: string, description: string): string | null {
+  const root = join(cwd, ".ai", "features");
+  if (!existsSync(root)) return null;
+  const marker = descriptionMarker(description);
+  for (const entry of readdirSync(root)) {
+    const dir = join(root, entry);
+    if (!statSync(dir).isDirectory()) continue;
+    const documents = [join(dir, `prd-${entry}.md`), join(dir, `tasks-${entry}.md`)];
+    if (documents.every((f) => existsSync(f) && readFileSync(f, "utf8").startsWith(marker))) {
+      return entry;
+    }
+  }
+  return null;
+}
+
+/**
+ * Locates the directory holding the APPROVED pair by its spec.approved
+ * content hashes — precise where the description marker is not: after a
+ * collision the approved pair lives in a suffixed directory while an earlier
+ * PRD carrying the same description marker still exists beside it, so a
+ * marker scan can reopen the rejected pair and misread the tamper check on
+ * untouched files. Returns null when no directory's pair hashes to the
+ * recorded spec; callers keep their marker-based lookup (and its existing
+ * refusals) behind that null, so a pair whose files really changed still
+ * ends needs_human.
+ */
+export function findApprovedFeatureSlug(
+  cwd: string,
+  spec: { prdSha: string; tasksSha: string },
+): string | null {
+  const root = join(cwd, ".ai", "features");
+  if (!existsSync(root)) return null;
+  for (const entry of readdirSync(root)) {
+    const dir = join(root, entry);
+    if (!statSync(dir).isDirectory()) continue;
+    const prd = join(dir, `prd-${entry}.md`);
+    const tasks = join(dir, `tasks-${entry}.md`);
+    if (fileSha(prd) === spec.prdSha && fileSha(tasks) === spec.tasksSha) return entry;
   }
   return null;
 }

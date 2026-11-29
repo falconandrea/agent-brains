@@ -531,11 +531,43 @@ setting. Documentation integration does not authorize implementation.
   The test count is updated or the hard-coded number is removed. The
   `availableSkills` comment matches the current tree.
 
-- [ ] **U14 — Empty slug fallback** (F12). `src/workflows/feature.ts`,
+- [x] **U14 — Empty slug fallback** (F12; completed 2026-11-29, uncommitted
+  for review). `src/workflows/feature.ts`,
   `tests/feature-workflow.test.ts`.
   Satisfy: a TITLE whose slug is empty produces `feature-<runId>`, and the
   collision rules of `featureSlug` still apply.
   Tests: an emoji-only title and a CJK-only title.
+  Completed together with the artifact-selection fix recorded in
+  [progress.md](../../memory/progress.md): `featureSlug` now takes the slug
+  base and the ownership marker as separate arguments, and the workflow
+  passes `feature-<runId>` as the base when a valid planner TITLE slugifies
+  to "" (emoji-only or CJK-only titles), with the same numeric-suffix
+  collision rules as ordinary slugs. The ownership identity in the collision
+  loop is the request description's marker, never the TITLE's, so the
+  fallback cannot re-select a directory the pair-ownership check just
+  rejected. Regression tests go through `runFeatureWorkflow`: an emoji-only
+  title, a CJK-only title and a collision on the `feature-<runId>` fallback
+  name (the pre-existing pair preserved byte for byte, the new plan written
+  to `feature-<runId>-2`). Each new test failed against the unfixed code,
+  where the empty slug scattered artifacts as `prd-.md`/`tasks-.md` in the
+  features root.
+  Verification: `npm test` 716/716, `npm run typecheck`, `git diff --check`.
+  Review follow-up (2026-11-29): the collision the selection fix introduces
+  let resume and `/flow revise` reopen the pre-collision pair — both used the
+  PRD-only `findExistingFeatureSlug`, matched the rejected pair's PRD first
+  and tripped the tamper check on untouched files. Both callers now locate
+  the approved pair by the replayed spec.approved hashes
+  (`findApprovedFeatureSlug`) with the marker scan kept as the fallback, so a
+  pair whose files really changed still ends needs_human through the
+  unchanged refusals. Regressions, both failing before the fix: the collision
+  case continued to a resume (`tests/feature-workflow.test.ts`), and a revise
+  opening against a marker-matching decoy beside the approved suffixed pair
+  (`tests/revise-acceptance.test.ts`). The TITLE-marker fixture was
+  strengthened (both pre-existing documents carry the TITLE's marker): the
+  first fixture stayed green under a regression to TITLE-based ownership in
+  `featureSlug`, the strengthened one fails. Promotion into a genuinely
+  ambiguous tree still refuses fail-closed (`locateRepairSlug`), by design.
+  Verification: `npm test` 718/718, `npm run typecheck`, `git diff --check`.
 
 - [x] **U15 — `changes_requested` policy** (F13; completed 2026-10-22).
   `src/review.ts`, `tests/unit.test.ts`, `tests/feature-workflow.test.ts`.

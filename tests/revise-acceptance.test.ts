@@ -78,7 +78,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1879,6 +1879,52 @@ test("acceptance §13: changed frozen inputs refuse at revise entry with zero ex
   assert.deepEqual(revisionTypes(scriptsRoot, scriptsId), ["revision.started"], "no new events after the refusal");
   assert.equal(existsSync(runLogPathOf(scriptsRoot, successorRunId(scriptsId))), false, "zero execution");
   rmSync(scriptsRoot, { recursive: true, force: true });
+});
+
+test("acceptance §12: after a collision the revise opening locates the approved suffixed pair, not the marker decoy beside it", async () => {
+  const root = fixture();
+  const runId = "run-acc-collision-open";
+  writePredecessor(root, runId, { status: "cancelled" });
+  // Post-collision tree: the approved pair now lives in the suffixed
+  // directory (content untouched, so the log's spec.approved hashes still
+  // match it), while the base name holds a decoy whose PRD still carries the
+  // description marker — a marker scan alone would open that decoy.
+  const base = join(root, ".ai", "features", SLUG);
+  const suffixed = join(root, ".ai", "features", `${SLUG}-2`);
+  mkdirSync(suffixed, { recursive: true });
+  renameSync(join(base, `prd-${SLUG}.md`), join(suffixed, `prd-${SLUG}-2.md`));
+  renameSync(join(base, `tasks-${SLUG}.md`), join(suffixed, `tasks-${SLUG}-2.md`));
+  rmSync(base, { recursive: true, force: true });
+  mkdirSync(base, { recursive: true });
+  writeFileSync(join(base, `prd-${SLUG}.md`), `${MARKER}\nan earlier rejected attempt\n`, "utf8");
+  writeFileSync(join(base, `tasks-${SLUG}.md`), "# hand-written tasks\n", "utf8");
+
+  // Open the revision and dismiss the candidate gate: the journey under test
+  // is the OPENING only (artifact location + baseContract verification), so
+  // the session ends pending before any promotion or successor launch.
+  const h = harness(root, runId);
+  h.human.inputs = [CORRECTION];
+  h.human.selects = ["dismiss"];
+
+  await runFlowRevise(h.deps);
+  await h.detached[0];
+
+  assert.ok(
+    !h.notifications.some((n) =>
+      /no longer hash to the replayed spec\.approved|cannot find the approved PRD/.test(n.message),
+    ),
+    "the opening must not misread the decoy pair as the approved one",
+  );
+  assert.equal(revisionTypes(root, runId)[0], "revision.started", "the session opened the approved pair");
+  const plannerRequest = h.agents.requests.find((r) => r.role === "planner");
+  assert.ok(plannerRequest, "the revision session reached its planner");
+  assert.match(plannerRequest.prompt, new RegExp(PRD_BODY), "the planner reads the approved pair's PRD");
+  assert.doesNotMatch(plannerRequest.prompt, /an earlier rejected attempt/, "the decoy pair stays out of the session");
+  assert.equal(existsSync(runLogPathOf(root, successorRunId(runId))), false, "zero execution beyond the session");
+  const lock = acquireRunLock(root, { runId, workflow: "check" });
+  assert.ok(lock.ok, "the lock was released");
+  if (lock.ok) lock.release();
+  rmSync(root, { recursive: true, force: true });
 });
 
 // ---------------------------------------------------------------------------

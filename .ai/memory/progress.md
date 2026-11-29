@@ -1,6 +1,6 @@
 # Progress
 
-**Last Updated:** 2026-11-23
+**Last Updated:** 2026-11-29
 **Current Phase:** Global workflow validation complete; M4 rollout and
 existing technical follow-ups remain open. Post-stop plan revision:
 T1–T10 implemented and approved — T7 committed (`94cc164`), T8
@@ -247,6 +247,17 @@ observation remains queued.
 
 ## Next actions
 
+- [x] Protect existing feature artifacts on rerun and close U14 (2026-11-29,
+  uncommitted for review). The `/feature` write path reuses an earlier
+  directory only when both documents carry the request description's marker,
+  and a TITLE that slugifies to "" bases the directory on `feature-<runId>`;
+  a review follow-up makes resume and `/flow revise` locate the approved pair
+  by the replayed spec.approved hashes, so a post-collision run reopens its
+  own suffixed directory instead of the marker-matching pair beside it.
+  Details, regression tests and verification:
+  [U14](../features/main-review-hardening/tasks-main-review-hardening.md),
+  [selection and write path](../../src/workflows/feature.ts).
+
 - [x] Implement the post-stop plan revision path (design context: the
   user-run Carefinder pilot exposed that ordinary resume does not ingest
   requirement corrections). Complete (2026-11-20): T1–T10 implemented and
@@ -394,8 +405,8 @@ read-only inspection at `468f014`, no suite or live workflow rerun):
    Continue only with separate per-repository authorization and live discovery
    before removing destination-proven managed links.
 3. RV1, RV2 and RV3 are resolved. Keep optional parser extraction T7
-   separate. U12/U13/U14 remain open; T8 is covered by U6/U8. Apply T10
-   verification to implementation work.
+   separate. U12/U13 remain open (U14 completed 2026-11-29); T8 is covered
+   by U6/U8. Apply T10 verification to implementation work.
    [Hardening tasks](../features/main-review-hardening/tasks-main-review-hardening.md).
 4. RV4: capture observed failing/passing checks on the next suitable real task.
    The local verification pilot has no target; explicit verification outcomes
