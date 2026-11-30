@@ -1,7 +1,10 @@
 # Pi capability spike
 
-Run this **before** trusting anything in `src/pi/`. Everything in that directory
-was written against pi.dev docs and has never been executed.
+Run this **before** trusting the Pi APIs on a new baseline. The code in
+`src/pi/` was originally written against pi.dev docs; the spike script imports
+the Pi SDK directly and verifies the primitives it relies on (0.84.2,
+2026-08-17) without executing `src/pi/`. Real `/feature` runs have since
+exercised the assembled pipeline (see [After the spike](#after-the-spike)).
 
 ```bash
 npm install -g --ignore-scripts @earendil-works/pi-coding-agent
@@ -39,10 +42,16 @@ pi
 > /skill:            # tab-complete: are our skills listed?
 ```
 
-Expect ~55 skills and **no** entries for `product-thinking` / `designer` (loose
-`.md` files, not Agent Skills — convert them to `<name>/SKILL.md` if you want
-them in Pi). If nothing loads, or if `.agents/workflows/*.md` symlinks show up
-as bogus skills, fix the `pi.skills` path before spending time on checks 1–8.
+The catalog currently has 67 skill directories containing `SKILL.md` (and no
+loose `.md` files at the root); that is a catalog count, not a guaranteed
+count of Pi entries. Check the list by name: `designer` and
+`product-thinking` now carry `SKILL.md` and must appear like any other skill.
+Pi also discovers user-level skills under `~/.agents/skills`, and the
+2026-08-17 run saw four collisions where the user copy won and the repository
+copy was skipped, so rule those out before attributing a count difference to
+`pi.skills`. If skills are missing, or `.agents/workflows/*.md` symlinks show
+up as bogus skills, fix the `pi.skills` path before spending time on checks
+1–8.
 
 ## Step 4 is the risky one
 
@@ -81,3 +90,26 @@ session does not have to re-run it blind.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-08-17 | 0.84.2 | ✅ | | | | | | | | | ~57 skills load, no bogus workflow entries. `designer`/`product-thinking` failed YAML (unquoted `: ` in description — fixed). 4 collisions with `~/.agents/skills` (tdd, grill-with-docs, improve-codebase-architecture, vercel-react-best-practices): user-level copies win, repo copies skipped — the two tdd copies *differ*. Restart Pi to confirm the two fixes load. |
 | 2026-08-17 | 0.84.2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | All checks passed. Reached the final line, which only prints if no check threw. **Check 4 passed** — `ctx.ui.input` from inside a custom tool mid-`session.prompt()` works; the `mode: "deferred"` fallback stays available but is not needed. Check 7: filtered child saw only `code-review`, no laravel/astro leak. |
+
+## After the spike
+
+The spike settled the primitives on 0.84.2 (2026-08-17). Real `/feature` runs
+then exercised the assembled pipeline from 2026-08-21: approval gates,
+`ask_user` mid-run, review rounds, classified warnings, and the owned run-state
+log persisted and read back via `/flow log` (2026-08-21 → 2026-08-23). The
+field validation of that run-state log is recorded in [IDEAS.md](./IDEAS.md).
+
+These runs are historical evidence on 0.84.2, not validation of the current
+1.5.2 baseline. On 1.5.2, scripted-scope evidence (SDK smoke and isolated CLI
+RPC fixtures) is complemented by two live periods: one real-provider/fullscreen
+TUI pilot on 2026-11-13 (all phases, ended `needs_human`) and three fullscreen
+real-provider trials on disposable Git fixtures on 2026-11-22 → 2026-11-23
+(feature completion, cancel/successor completion, interrupt/resume). The
+trials' limits stay explicit: fixture scope only, raw PTY/JSONL captures
+archived outside this repository, provider prompt payloads unavailable, and
+persisted usage missing revision-session planner usage plus the interrupted
+developer call. Real-project completion, fix loops and other platforms remain
+unobserved. See
+[PI-1.5.2-2026-11-12.md](../evals/pi-compatibility/PI-1.5.2-2026-11-12.md),
+[REAL-TUI-2026-11-13.md](../evals/pi-compatibility/REAL-TUI-2026-11-13.md) and
+the [live validation record](../../.ai/features/post-stop-plan-revision/tasks.md#live-validation-2026-11-22-to-2026-11-23).

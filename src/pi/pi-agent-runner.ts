@@ -5,12 +5,21 @@
  * costs one file. Typechecked against @earendil-works/pi-coding-agent 1.5.2
  * (migrated from 0.84.2, 2026-11-12).
  *
- * Runtime status on 1.5.2 (scripted scope): executed by the SDK/workflow smoke
- * (`npm run smoke:pi`, loopback responses) and by isolated Pi CLI 1.5.2 RPC
- * fixture runs (gate approval, /flow stop, SIGKILL + /flow resume). Still
- * unproven on 1.5.2: real-provider runs and the fullscreen TUI. Historical
- * runtime evidence (spike, 2026-08 live runs) predates this baseline — see
- * docs/pi-brain/SPIKE.md and docs/evals/pi-compatibility/PI-1.5.2-2026-11-12.md.
+ * Runtime status on 1.5.2: scripted scope via the SDK/workflow smoke
+ * (`npm run smoke:pi`, loopback responses) and isolated Pi CLI 1.5.2 RPC
+ * fixture runs (gate approval, /flow stop, SIGKILL + /flow resume); one
+ * real-provider/fullscreen-TUI pilot on 2026-11-13 (all phases, ended
+ * `needs_human`); and three fullscreen real-provider trials on disposable Git
+ * fixtures (2026-11-22 → 2026-11-23: feature completion, cancel/successor
+ * completion, interrupt/resume). Limits: fixture scope, raw captures archived
+ * outside the repository, provider prompt payloads unavailable, and persisted
+ * usage excludes revision-session planner usage plus the interrupted developer
+ * call;
+ * real-project completion and other platforms remain unverified. Historical
+ * 0.84.2 evidence (the spike and real `/feature` runs from 2026-08-21) is in
+ * docs/pi-brain/SPIKE.md; 1.5.2 evidence is in
+ * docs/evals/pi-compatibility/PI-1.5.2-2026-11-12.md and the live validation
+ * record in .ai/features/post-stop-plan-revision/tasks.md.
  */
 
 import {

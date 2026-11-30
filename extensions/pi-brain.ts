@@ -4,10 +4,19 @@
  * Registers the commands and wires the ports. Everything below the ports is
  * Pi-free and unit-tested; this file plus src/pi/* are the only Pi surface.
  * Typechecked against @earendil-works/pi-coding-agent 1.5.2 (migrated from
- * 0.84.2, 2026-11-12). Runtime-verified on 1.5.2 at scripted scope only
- * (SDK smoke + CLI RPC fixtures — see docs/evals/pi-compatibility/
- * PI-1.5.2-2026-11-12.md); real-provider and fullscreen-TUI runs remain
- * unverified on this baseline. Historical evidence: docs/pi-brain/SPIKE.md.
+ * 0.84.2, 2026-11-12). Runtime-verified on 1.5.2 at scripted scope (SDK smoke
+ * + CLI RPC fixtures — see docs/evals/pi-compatibility/PI-1.5.2-2026-11-12.md),
+ * by one real-provider/fullscreen-TUI pilot on 2026-11-13 (all phases, ended
+ * `needs_human`), and by three fullscreen real-provider trials on disposable
+ * Git fixtures (2026-11-22 → 2026-11-23: feature completion, cancel/successor
+ * completion, interrupt/resume). Limits: fixture scope only, raw captures
+ * archived outside the repository, provider prompt payloads unavailable, and
+ * persisted usage excludes revision-session planner usage plus the interrupted
+ * developer call;
+ * real-project completion and other platforms remain unverified. See the live
+ * validation record in .ai/features/post-stop-plan-revision/tasks.md. The
+ * 0.84.2 baseline was exercised by real `/feature` runs from 2026-08-21;
+ * historical evidence is recorded in docs/pi-brain/SPIKE.md.
  */
 
 import { execFileSync } from "node:child_process";
@@ -44,7 +53,8 @@ const SKILLS_DIR = join(PACKAGE_ROOT, ".agents", "skills");
 
 /**
  * Only directories holding a SKILL.md count: Pi skips loose `.md` files at the
- * root of `.agents/skills/`, so a couple of legacy ones are invisible to it.
+ * root of `.agents/skills/`. The catalog has no loose `.md` entries today, so
+ * this is a structural guard rather than a workaround for legacy files.
  */
 function availableSkills(): Set<string> {
   if (!existsSync(SKILLS_DIR)) return new Set<string>();

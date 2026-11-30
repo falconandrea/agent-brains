@@ -1,6 +1,6 @@
 # Progress
 
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-11-30
 **Current Phase:** Global workflow validation complete; M4 rollout and
 existing technical follow-ups remain open. Post-stop plan revision:
 T1–T10 implemented and approved — T7 committed (`94cc164`), T8
@@ -218,9 +218,15 @@ observation remains queued.
 
 ## Blockers and validation gaps
 
-- Pi 1.5.2 now has one real-provider/fullscreen-TUI pipeline observation,
-  ending `needs_human`; successful real-provider feature completion, live
-  cancel/resume, revision/fix loops and other platforms remain unverified.
+- Pi 1.5.2 live validation is closed as of 2026-11-23: three fullscreen
+  real-provider trials at `4701a78` on disposable Git fixtures observed
+  feature completion, cancellation plus successor approval/completion, and an
+  interrupt/resume on the same run ID. Limits: fixture scope only, raw
+  PTY/JSONL captures archived outside the repository, provider prompt payloads
+  unavailable, and persisted usage excludes revision-session planner usage
+  plus the interrupted developer call. Real-project completion, fix loops and
+  other platforms remain unobserved. Canonical record:
+  [live validation](../features/post-stop-plan-revision/tasks.md#live-validation-2026-11-22-to-2026-11-23).
   The planner/reviewer artifact-scope conflict is addressed at the prompt
   level by RV2 (2026-11-13); the reviewer-side effect is unexercised live
   and rides on the next real run.
@@ -248,7 +254,7 @@ observation remains queued.
 ## Next actions
 
 - [x] Protect existing feature artifacts on rerun and close U14 (2026-11-29,
-  uncommitted for review). The `/feature` write path reuses an earlier
+  committed in `b9e85db`). The `/feature` write path reuses an earlier
   directory only when both documents carry the request description's marker,
   and a TITLE that slugifies to "" bases the directory on `feature-<runId>`;
   a review follow-up makes resume and `/flow revise` locate the approved pair
@@ -258,12 +264,24 @@ observation remains queued.
   [U14](../features/main-review-hardening/tasks-main-review-hardening.md),
   [selection and write path](../../src/workflows/feature.ts).
 
+- [x] Close U13 stale statements (2026-11-30). The Pi headers now cite the
+  real `/feature` runs from 2026-08-21 as historical 0.84.2 evidence and the
+  later 1.5.2 live periods without weakening their validation limits
+  (scripted scope, 2026-11-13 pilot, 2026-11-22 → 2026-11-23 fixture trials);
+  SPIKE.md records that real-run period separately from the 2026-08-17 spike;
+  the Pi README no longer hard-codes a test count and the `availableSkills`
+  comment matches the current tree. Verification: reference/link check,
+  `git diff --check`.
+  [U13](../features/main-review-hardening/tasks-main-review-hardening.md).
+
 - [x] Implement the post-stop plan revision path (design context: the
   user-run Carefinder pilot exposed that ordinary resume does not ingest
   requirement corrections). Complete (2026-11-20): T1–T10 implemented and
   approved (T9: 22 fake-driven acceptance tests; T10: 711/711 tests
-  and typecheck) and T11's evidence closure is approved; live Pi TUI and real-provider completion remain to be
-  validated (open action below).
+  and typecheck) and T11's evidence closure is approved. Live Pi TUI and
+  real-provider completion were observed in the 2026-11-22 → 2026-11-23
+  fixture trials; limits and UI observations are in the
+  [live validation record](../features/post-stop-plan-revision/tasks.md#live-validation-2026-11-22-to-2026-11-23).
   [Observation, attribution and proposed direction](../../docs/plans/pi-plugin-adoption-roadmap.md#mid-development-plan-revision-gap-2026-11-13).
   A [design brief and agent prompts](../../docs/plans/post-stop-plan-revision-brief.md)
   are prepared (2026-11-14); the design is produced in
@@ -405,8 +423,9 @@ read-only inspection at `468f014`, no suite or live workflow rerun):
    Continue only with separate per-repository authorization and live discovery
    before removing destination-proven managed links.
 3. RV1, RV2 and RV3 are resolved. Keep optional parser extraction T7
-   separate. U12/U13 remain open (U14 completed 2026-11-29); T8 is covered
-   by U6/U8. Apply T10 verification to implementation work.
+   separate. U12 remains open (U13 completed 2026-11-30; U14 committed in
+   `b9e85db`); T8 is covered by U6/U8. Apply T10 verification to
+   implementation work.
    [Hardening tasks](../features/main-review-hardening/tasks-main-review-hardening.md).
 4. RV4: capture observed failing/passing checks on the next suitable real task.
    The local verification pilot has no target; explicit verification outcomes

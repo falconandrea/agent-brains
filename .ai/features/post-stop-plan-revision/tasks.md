@@ -822,3 +822,8 @@ excludes revision-session planner usage and the interrupted developer call.
 UI observations include clipped approval options at smaller terminal
 dimensions, slash completion replacing the resume argument, and the
 post-promotion changed-diff confirmation.
+
+Scope: these trials supersede the 2026-11-13 pilot's `needs_human` outcome as
+the latest live observation, but only at disposable-fixture scope. They do not
+establish real-project completion or provider payload capture, and they leave
+fix loops and other platforms unobserved.

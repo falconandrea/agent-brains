@@ -9,8 +9,9 @@ Imported from `6c16a01` onto `main` after `07d74d7`. U5 is already covered
 by code-review-follow-ups T5–T6. U1–U8 are implemented: U1–U7 are committed
 on `main` (U1 `b074318`, U2 `71706cf`, U3 `95806aa`, U4 `fa5303f`, U6
 `0815222`, U7 `8d45508`, U8 `f065e5a`; U5 in `07d74d7`). U9–U11 are
-committed in `af37cf6`. U12–U14 remain pending; U15 is implemented (2026-10-22)
-and U16 is complete (2026-10-24). Use the
+committed in `af37cf6`. U12 remains pending; U13 is complete (2026-11-30) and
+U14 is committed in `b9e85db`; U15 is implemented (2026-10-22) and U16 is
+complete (2026-10-24). Use the
 existing `verifyTimeoutMs` interface rather than introducing a seconds-based
 setting. Documentation integration does not authorize implementation.
 
@@ -525,14 +526,24 @@ setting. Documentation integration does not authorize implementation.
 
 ## M3 — cleanup and decisions
 
-- [ ] **U13 — Stale statements** (F11). `extensions/pi-brain.ts`,
-  `src/pi/pi-agent-runner.ts`, `docs/pi-brain/README.md`.
+- [x] **U13 — Stale statements** (F11; completed 2026-11-30).
+  `extensions/pi-brain.ts`, `src/pi/pi-agent-runner.ts`,
+  `docs/pi-brain/README.md`, `docs/pi-brain/SPIKE.md`.
   Satisfy: headers say "exercised by real runs since 2026-08-21, see SPIKE.md".
   The test count is updated or the hard-coded number is removed. The
   `availableSkills` comment matches the current tree.
+  Completed: the extension and runner headers now name the real `/feature`
+  runs from 2026-08-21 as historical 0.84.2 evidence while keeping the 1.5.2
+  limits explicit (scripted scope, the 2026-11-13 pilot, and the 2026-11-22 →
+  2026-11-23 fixture trials, each with its documented limits). SPIKE.md
+  records the real-run period separately from the 2026-08-17 spike and
+  repeats those baseline limits. The README status row no longer hard-codes a
+  test count (the suite has grown past it), and the `availableSkills` comment
+  no longer claims legacy loose `.md` files remain — the catalog has none.
+  Verification: reference/link check, `git diff --check`.
 
-- [x] **U14 — Empty slug fallback** (F12; completed 2026-11-29, uncommitted
-  for review). `src/workflows/feature.ts`,
+- [x] **U14 — Empty slug fallback** (F12; completed 2026-11-29, committed in
+  `b9e85db`). `src/workflows/feature.ts`,
   `tests/feature-workflow.test.ts`.
   Satisfy: a TITLE whose slug is empty produces `feature-<runId>`, and the
   collision rules of `featureSlug` still apply.

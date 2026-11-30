@@ -18,10 +18,10 @@ path.
 
 | | |
 |---|---|
-| Pi-free logic (profiles, stack, context routing, verification, tri-state gate, review loop, run lock, workflow) | implemented, 212 tests green |
-| Pi SDK layer (`src/pi/`, `extensions/pi-brain.ts`) | typechecked and scripted-runtime-verified against pi-coding-agent **1.5.2** (migration 2026-11-12): SDK smoke plus isolated CLI 1.5.2 RPC fixture runs. One [real-provider/fullscreen-TUI pilot](../evals/pi-compatibility/REAL-TUI-2026-11-13.md) on 2026-11-13 exercised all pipeline phases and ended `needs_human`; successful real-provider completion remains unobserved. The historical live evidence below was on **0.84.2** |
+| Pi-free logic (profiles, stack, context routing, verification, tri-state gate, review loop, run lock, workflow) | implemented, covered by the Node test suite (`npm test`) |
+| Pi SDK layer (`src/pi/`, `extensions/pi-brain.ts`) | typechecked and scripted-runtime-verified against pi-coding-agent **1.5.2** (migration 2026-11-12): SDK smoke plus isolated CLI 1.5.2 RPC fixture runs. One [real-provider/fullscreen-TUI pilot](../evals/pi-compatibility/REAL-TUI-2026-11-13.md) on 2026-11-13 exercised all pipeline phases and ended `needs_human`. Three [fullscreen real-provider trials](../../.ai/features/post-stop-plan-revision/tasks.md#live-validation-2026-11-22-to-2026-11-23) on disposable Git fixtures (2026-11-22 → 2026-11-23) observed feature completion, cancel/successor completion and interrupt/resume; limits are fixture scope, raw captures archived outside the repository, unavailable provider prompt payloads and persisted usage missing the revision-session planner and interrupted developer call. Real-project completion and other platforms remain unobserved. The historical live evidence below was on **0.84.2** |
 | Spike proving the Pi APIs | **passed 2026-08-17 on 0.84.2** — all checks, see [SPIKE.md](./SPIKE.md) |
-| Real `/feature` runs | several completed end-to-end (2026-08-21 → 2026-08-23): gates, ask_user mid-run, review rounds, classified warnings, run-state log persisted and read back via `/flow log` |
+| Real `/feature` runs | several completed end-to-end (2026-08-21 → 2026-08-23): gates, ask_user mid-run, review rounds, classified warnings, run-state log persisted and read back via `/flow log` — see [SPIKE.md](./SPIKE.md#after-the-spike) |
 
 Follow-up work on Pi plugins, context hygiene and skill improvements is tracked
 in the [plugin adoption roadmap](../plans/pi-plugin-adoption-roadmap.md), which
@@ -431,11 +431,18 @@ scripted loopback responses, not real providers. A subsequent
 on 2026-11-13 exercised planner, native approval gate, developer, passing
 verification and reviewer on 1.5.2 using personal authentication. It ended
 `needs_human` after the reviewer treated required planning artifacts as
-violating the generated file-scope criterion. Successful real-provider
-completion, live cancel/resume, revision/fix loops and broader model/task
-behavior remain unverified by that pilot; no reliability rate is established.
+violating the generated file-scope criterion. Three later fullscreen
+real-provider trials on disposable Git fixtures (2026-11-22 → 2026-11-23)
+observed feature completion, cancellation plus successor completion, and
+interrupt/resume. Their limits stay explicit: fixture scope only, raw
+PTY/JSONL captures archived outside the repository, provider prompt payloads
+unavailable, and persisted usage missing revision-session planner usage plus
+the interrupted developer call. Fix-loop behavior, broader model/task
+behavior, real-project completion and other platforms remain unobserved by
+these trials; no reliability rate is established.
 The existing offline regression suite and historical live evidence cover
-separate scopes. [Migration evidence and limits](../evals/pi-compatibility/PI-1.5.2-2026-11-12.md).
+separate scopes. [Migration evidence and limits](../evals/pi-compatibility/PI-1.5.2-2026-11-12.md),
+[live validation record](../../.ai/features/post-stop-plan-revision/tasks.md#live-validation-2026-11-22-to-2026-11-23).
 
 #### Updating the globally installed Pi CLI
 
