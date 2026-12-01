@@ -1,6 +1,6 @@
 # Progress
 
-**Last Updated:** 2026-12-01
+**Last Updated:** 2026-12-02
 **Current Phase:** Global workflow validation complete; M4 rollout and
 existing technical follow-ups remain open. Post-stop plan revision:
 T1–T10 implemented and approved — T7 committed (`94cc164`), T8
@@ -164,6 +164,12 @@ observation remains queued.
   clean at `ce96a3f` and conforming, and realigned the plan record.
   The next Astro consumer's migration was applied on 2026-12-01
   and is committed as `2f783b8`. The post-apply rollback dry-run was clean.
+  A further Astro consumer is complete on `origin/develop` at `68b62e6`
+  (2026-12-02). Its post-rebase rollback dry-run planned 36 links and three
+  documents. The Next.js consumer is complete on `origin/develop` at
+  `bef7b8b` (2026-12-02). Discovery passed without project links, the rollback
+  fixture passed 17 scenarios, and the post-push dry-run planned 44 links and
+  three documents. Case-sensitive instruction discovery remains unverified.
   [Migration status and log](../../docs/plans/cross-harness-workflow-migration.md).
 - RV1 is resolved and committed as `9c1647d`. Historical verification:
   484/484 tests, typecheck and diff check passed. Limits: local Git 2.54
