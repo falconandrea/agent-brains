@@ -162,6 +162,8 @@ observation remains queued.
   migration and its approved follow-up are committed as `f7d9da3`
   (2026-11-05); the 2026-12-01 read-only re-audit found the checkout
   clean at `ce96a3f` and conforming, and realigned the plan record.
+  The next Astro consumer's migration was applied on 2026-12-01
+  and is committed as `2f783b8`. The post-apply rollback dry-run was clean.
   [Migration status and log](../../docs/plans/cross-harness-workflow-migration.md).
 - RV1 is resolved and committed as `9c1647d`. Historical verification:
   484/484 tests, typecheck and diff check passed. Limits: local Git 2.54
