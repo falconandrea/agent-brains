@@ -9,7 +9,8 @@ Imported from `6c16a01` onto `main` after `07d74d7`. U5 is already covered
 by code-review-follow-ups T5–T6. U1–U8 are implemented: U1–U7 are committed
 on `main` (U1 `b074318`, U2 `71706cf`, U3 `95806aa`, U4 `fa5303f`, U6
 `0815222`, U7 `8d45508`, U8 `f065e5a`; U5 in `07d74d7`). U9–U11 are
-committed in `af37cf6`. U12 remains pending; U13 is complete (2026-11-30) and
+committed in `af37cf6`. U12 is implemented (2026-11-30);
+U13 is complete (2026-11-30) and
 U14 is committed in `b9e85db`; U15 is implemented (2026-10-22) and U16 is
 complete (2026-10-24). Use the
 existing `verifyTimeoutMs` interface rather than introducing a seconds-based
@@ -32,7 +33,7 @@ setting. Documentation integration does not authorize implementation.
 | `src/ui-safe.ts` (new) | Best-effort UI effects: `safeUi`, `agentStatus`, `withBestEffortNotify` (U8, F6) |
 | `extensions/pi-brain.ts` | Wiring only: lock first, launcher, safe UI calls |
 | `.opencode/agents/solution-capture.md` (new), `.agents/workflows/solution-capture.md` (new symlink) | Workflow parity |
-| `setup.sh`, `scaffold.sh` | Pi runtime ignore entries, opencode-only warning, Claude Code links |
+| `setup.sh`, `scaffold.sh`, `unlink.sh` | Pi runtime ignore entries, opencode-only warning, Claude Code links (`setup.sh`), `CLAUDE.md` import (`scaffold.sh`), owned-artifact removal (`unlink.sh`) |
 | `README.md`, `docs/pi-brain/README.md`, `docs/plans/pi-plugin-adoption-roadmap.md` | Docs, stale statements, F14 measurement |
 | `tests/*.test.ts` | One test file per behaviour below |
 
@@ -514,15 +515,408 @@ setting. Documentation integration does not authorize implementation.
   `.gitignore` whose last line has no final newline.
   Verification: targeted setup test, `bash -n setup.sh`, `npm test` 394/394.
 
-- [ ] **U12 — Claude Code support** (F10). `setup.sh`, `scaffold.sh`, `README.md`.
-  Satisfy: first verify in current Claude Code docs whether it reads `AGENTS.md`
-  and `.agents/skills` natively, and record the answer with its source in the
-  README. Then create only what is missing: a `.claude/skills` link to the
-  linked skills dir (profile-aware, same refusal rules as `.agents`) and/or a
-  `CLAUDE.md` containing `@AGENTS.md` when absent. `unlink.sh` removes what
-  `setup.sh` created.
-  Tests: a smoke run for one curated profile and for `full`; a second run is a
-  no-op; unlink restores the directory.
+- [x] **U12 — Claude Code support** (F10). `setup.sh`, `scaffold.sh`,
+  `unlink.sh`, `templates/CLAUDE.md` (new), `README.md`,
+  `tests/setup-unlink.test.ts`, `tests/scaffold.test.ts` (new).
+  Completed 2026-11-30 (uncommitted on `main`). Docs verification first,
+  against the official Claude Code documentation (checked 2026-11-30,
+  Claude Code ~v2.1.33x; sources linked from the README):
+  (1) `AGENTS.md` is read natively since v2.1.277 through the built-in
+  `cc-plugin-agents-md@builtin` plugin, but with the default
+  `claude-md-or-agents-md` setting only when no `CLAUDE.md`/`CLAUDE.local.md`
+  exists in the working directory or above it, and some sessions cannot read
+  it directly at all — the documented always-works fallback is a `CLAUDE.md`
+  containing the `@AGENTS.md` import (never read twice).
+  (https://code.claude.com/docs/en/memory)
+  (2) `.agents/skills` is NOT discovered: project skills are read only from
+  `.claude/skills/<name>/SKILL.md`; a symlinked skill-folder ENTRY inside a
+  skills directory is documented-supported, while the support level for the
+  `.claude/skills` directory itself being a symlink is NOT documented.
+  (https://code.claude.com/docs/en/skills,
+  https://code.claude.com/docs/en/claude-directory)
+  Adaptations, preserving existing files/directories/links:
+  `setup.sh` (full and every curated profile; not `opencode`-only) creates
+  `.claude/skills` as a RELATIVE symlink `../.agents/skills` to the same
+  linked skills dir the profile maintains, so profile switches and
+  full↔curated conversions are reflected through the link without touching
+  it; in `full` mode the link is attached only when the whole-dir `.agents`
+  link is agent-brains' own (a foreign real dir or foreign symlink is never
+  adopted). The surface is optional to setup, so conflicts warn-and-preserve
+  instead of failing: a foreign symlink or real file/directory at
+  `.claude/skills` (or a `.claude` that is a file) is preserved and
+  reported. `.claude/skills` joins `.gitignore` via the existing idempotent
+  helper. `scaffold.sh` creates `templates/CLAUDE.md` → `CLAUDE.md`
+  (containing exactly `@AGENTS.md`) only when absent and only when
+  `AGENTS.md` is a regular file; an existing `CLAUDE.md` is never modified.
+  `unlink.sh` removes `.claude/skills` with the `agents` scope ONLY when it
+  is the minted link: ownership is matched on the exact relative target
+  textually, because a resolve-based comparison cannot normalize a dangling
+  link — after `unlink_agents` removed `.agents`, the physical parent
+  `<project>/.claude/../.agents` no longer exists and `physical_destination`
+  returns the un-normalized path, misjudging our link as foreign
+  (reproduced, then fixed). `.claude/` is removed only when left empty.
+  Tests: 77 fixture tests in `tests/setup-unlink.test.ts` (curated
+  and full linking with resolution checks; second run no-op; profile switch
+  and curated→full reflected through the untouched link; real dir/file at
+  `.claude/skills` and a real-file `.claude` preserved, with no gitignore
+  rule for the preserved real dir; foreign `.claude/skills` symlink
+  surviving setup AND unlink; full over a foreign real `.agents` not
+  attaching the link; unlink removing the recorded link, `.claude` removed
+  when recorded-and-empty and kept with user content; gitignore entry
+  exactly once across runs; setup and unlink never traversing a symlinked
+  `.claude`; a pre-existing empty `.claude` surviving unlink; user links
+  and aliases surviving setup AND unlink without adoption; a setup-created
+  link surviving-then-removed across the zero-managed-skills case; the
+  gitignore rule following its link; the manifest kept when a recorded link
+  changed; the full-mode guard outranking a symlinked `.claude` for the
+  ignore decision) and 7 in `tests/scaffold.test.ts` (bash -n; fresh
+  scaffold creates AGENTS.md + exact `@AGENTS.md\n` CLAUDE.md; existing
+  CLAUDE.md never overwritten; second run keeps a user-edited CLAUDE.md;
+  AGENTS.md not a regular file → CLAUDE.md skipped; a dangling CLAUDE.md
+  symlink and a CLAUDE.md directory are preserved with nothing written
+  through or into them). Ten review rounds added the review regressions
+  listed below; the earlier round counts (9 + 14 + 15 + 7 + 7 + 3 + 5 + 4
+  + 1 + 5) grew into the current set through renames and supersessions.
+  Smoke runs in temporary fixtures against the real repo: `laravel`
+  (curated, with pre-existing `.claude/settings.local.json` — preserved;
+  second run prints "already linked correctly" and one gitignore entry;
+  unlink restores everything but user content) and `full` (67 skills
+  reachable through the link; foreign-real-`.agents` full run creates no
+  `.claude`; unlink removes link and empty `.claude/`).
+  Verification (initial): `bash -n setup.sh unlink.sh scaffold.sh`,
+  `npm test` 732/732, `npm run typecheck`, `git diff --check`.  Limits: no authenticated Claude Code session was available — the live
+  confirmation that the CLI loads the instructions (AGENTS.md directly or
+  via the import) and discovers the skills through the `.claude/skills`
+  link is EXPLICITLY PENDING; the README records the docs-verified support
+  levels and the fallback (per-skill entry symlinks inside a real
+  `.claude/skills/` directory) if discovery skips a linked directory.
+  Review round (2026-11-30, six reproduced findings, fixed before commit):
+  (P1, setup+unlink) a symlinked `.claude` made setup write into the
+  external directory and report success for a link that stayed dangling
+  (the relative target resolves from the link's real parent), and made
+  unlink remove a pre-existing link from the external directory — both
+  scripts now refuse to traverse a symlinked `.claude` (warn-and-preserve)
+  before touching `.claude/skills`.
+  (P1, scaffold) `copy_if_missing`'s bare `-f` check wrote THROUGH a
+  dangling `CLAUDE.md` symlink (creating the target file) and INTO a
+  `CLAUDE.md` directory (`CLAUDE.md/CLAUDE.md`) — the CLAUDE.md step now
+  creates the file only when the path is truly absent (`-e`/`-L` guard;
+  `copy_if_missing` itself is unchanged for the other templates, whose
+  same-shaped behavior is pre-existing and outside U12 scope).
+  (P2, unlink) the minted relative target alone could not distinguish a
+  user's own `../.agents/skills` alias from our link, and a pre-existing
+  empty `.claude` was removed without any setup — unlink now requires the
+  link to resolve to the surface AND the surface to be attributable to this
+  repository (`agents_surface_is_managed`: whole-dir link or curated
+  managed links), runs BEFORE `unlink_agents` so the surface is still
+  inspectable (an already-removed surface is conservatively preserved), and
+  removes `.claude/` only after a managed link was actually removed.
+  (P2, setup) `.claude/skills` was added to `.gitignore` even when the path
+  was a preserved real directory, hiding user skills from Git
+  (`git check-ignore` confirmed) — the rule is now added only when the
+  managed link is in place.
+  (P2, review-side regression found while fixing) the physical comparison
+  replaced the textual one: in `full` mode `link_points_to` resolves
+  THROUGH the whole-dir `.agents` symlink, landing in the canonical store,
+  and misjudged our own link as foreign on a second run — ownership is now
+  `claude_link_points_at_surface`, comparing the link's physical resolution
+  against the physically resolved surface in both scripts.
+  (P3, README) documented that `.claude/CLAUDE.md` also prevails over
+  `AGENTS.md` under the default setting, that the import fallback applies
+  to sessions loading the project `CLAUDE.md`, and that `managed-only`
+  excludes the project `CLAUDE.md` at launch.
+  First-round regressions added: symlinked-`.claude` setup/unlink
+  preservation (external content untouched, no gitignore rule), occupied
+  `CLAUDE.md` paths (dangling symlink, real directory) creating nothing, a
+  pre-existing empty `.claude` surviving unlink, a user alias to local-only
+  skills surviving unlink, setup adopting a user alias once the surface is
+  managed (superseded by the second round: a found link is never adopted),
+  gitignore rule absent for a preserved real `.claude/skills` dir.
+  Second review round (2026-12-01, three reproduced findings + one guard
+  bypass, all before commit — destination inference replaced by recorded
+  provenance): a link's destination alone cannot distinguish what setup
+  CREATED from what it FOUND, and both error directions were reproduced —
+  (P1) a user's absolute link to the canonical store was accepted by a
+  full-mode setup and then REMOVED by unlink, together with a pre-existing
+  empty `.claude/`; (P2, inverse) with every profile skill occupied by
+  local content and `.agents/workflows` present as a real directory, setup
+  installed zero managed skills yet created `.claude/skills`, which unlink
+  then classified as foreign and left behind; (P2) the `.claude/skills`
+  `.gitignore` rule survived the setup→unlink transition and hid a real
+  `.claude/skills/local/SKILL.md` re-created afterwards (`git check-ignore`
+  confirmed); (P2, standards) the gitignore update re-derived ownership
+  from the filesystem and touched `.claude/skills` THROUGH a symlinked
+  `.claude` that the installation step had just refused — in full mode with
+  a refused local `.agents` it added the rule anyway.
+  Fix: a project-local provenance manifest, `.claude/.agent-brains-manifest`
+  (same model as install-global-skills.sh's global manifest): setup records
+  only what it CREATED (`.claude/skills`, and `.claude` when it created the
+  directory); unlink removes exactly the recorded paths while they are
+  still unchanged — the link, the `.gitignore` rule that hides it (removed
+  with the link so a re-created real directory stays visible to Git), and
+  the recorded `.claude/` when empty — and keeps the manifest whenever a
+  recorded path survived the unchanged-guard. A found link pointing at the
+  same surface is left in place, unrecorded, and gets no ignore rule; a
+  missing manifest means nothing in `.claude` is agent-brains'; the
+  `.agents`-surface attribution helper became dead code and was removed.
+  The ignore decision now consumes the installation step's outcome
+  (`CLAUDE_SKILLS_LINK_OWNED`) instead of re-deriving it, and the manifest
+  itself is gitignored when written (a committed manifest must never make
+  another user's own link look recorded).
+  Review-round regressions added: user absolute link + pre-existing empty
+  `.claude` surviving a full setup/unlink cycle; zero-managed-skills setup
+  link removed by unlink; gitignore rule removed with its link while
+  unrelated and user entries stay; manifest kept when a recorded link
+  changed; found alias left unrecorded with no ignore rule through a full
+  setup/unlink cycle; refused-full-mode + symlinked `.claude` adding no
+  ignore rule.
+  progress.md keeps only status, limits and the open gap; this card is the
+  detailed record.
+  Third review round (2026-12-01, five reproduced findings, all before
+  commit — the manifest itself got the same hardening as the links it
+  tracks): (P1, standards) setup wrote THROUGH a symlinked
+  `.claude/.agent-brains-manifest` into an external file, and a directory
+  at that path aborted setup AFTER `.claude/skills` existed, unrecorded —
+  the manifest path is now validated (symlink/non-file → refuse) before
+  any mutation and the records are written BEFORE the link is created;
+  (P1, standards) unlink's `.gitignore` rewrite used a FIXED temp path:
+  with `.gitignore.agent-brains-tmp` symlinked to an external file it
+  overwrote that file and moved the symlink over `.gitignore` — the temp
+  file is now created exclusively via `mktemp` in the same directory, a
+  symlinked `.gitignore` is never rewritten, and the unlink side learned
+  the same manifest-path guards; (P1, spec) recorded-link verification
+  compared PHYSICAL destinations, so an absolute user substitution of the
+  recorded link (same destination) was deleted while the original minted
+  link, dangling after a manual `.agents` removal, was preserved — the
+  manifest now records the EXACT minted target and ownership is verified
+  against `readlink`'s raw output: substitutions survive, dangling
+  recorded links are removed; (P2, spec) the `.gitignore` rule ownership
+  was implicit — unlink removed a pre-existing user rule, and a rule setup
+  added survived manual link removal hiding local skills — the rule
+  addition is now recorded (`.gitignore .claude/skills`) and cleaned
+  exactly when recorded; (P2, spec) the manifest itself showed up as
+  untracked in a repository without `.gitignore` — setup now also writes
+  the exclusion into `.git/info/exclude` (local-only, never committed,
+  git optional, path resolved against the target after `--git-path`
+  returned a relative path that would otherwise have hit whatever
+  repository the process CWD pointed at — caught while testing).
+  `claude_link_points_at_surface` became dead code and was removed from
+  both scripts.
+  Third-round regressions added: symlinked manifest and directory-at-manifest
+  refusing the step with nothing written through or left unrecorded; tmp
+  symlink leaving the external file intact with `.gitignore` still a
+  regular file; absolute substitution surviving unlink with the manifest
+  kept; dangling recorded link removed after manual `.agents` removal; a
+  pre-existing rule never recorded and surviving unlink while a recorded
+  rule is cleaned without its link; manifest excluded via `.git/info/exclude`
+  in a repository without `.gitignore` (setup still never creates one) and
+  absent from `git status`.
+  progress.md keeps only status, limits and the open gap; this card is the
+  detailed record.
+  Fourth review round (2026-12-01, five reproduced findings, all before
+  commit — the Git write paths and the manifest itself got the refusal
+  guards they lacked): (P1, standards) setup appended rules THROUGH a
+  symlinked `.gitignore` into an external file — a rewrite unlink then
+  refused to clean; the whole gitignore block is now skipped and reported
+  for a symlinked `.gitignore` (no entry of any kind is appended through
+  it); (P1, standards) unlink's gitignore rewrite also wrote through a
+  symlinked `.git/info` directory into an external exclude file —
+  `ensure_git_exclude_entry` now resolves `.git/info` physically and
+  refuses unless it stays inside the resolved git dir (the same
+  physical-containment reasoning the write guard uses for the repo);
+  (P2, standards) the mktemp→mv rewrite tightened `.gitignore` from 0644
+  to 0600 — the original mode is now captured (BSD and GNU stat) and
+  restored on the temp file before the move; (P1, spec) setup appended its
+  records to a PRE-EXISTING foreign regular manifest and unlink then
+  honored (and deleted) it, and unlink also accepted a symlinked manifest
+  setup would refuse — the manifest is now created fresh with a marker
+  first line (`# agent-brains manifest`), and BOTH scripts validate it the
+  same way before use: regular, non-symlinked, marker-carrying, or nothing
+  is read, recorded, removed or deleted; (P2, spec) the local exclusion
+  was visible to Git in two cases — a project in a subdirectory (the entry
+  is now anchored to the worktree root via `--show-prefix`, e.g.
+  `/sub/dir/proj/.claude/.agent-brains-manifest`) and an `info/exclude`
+  lacking a final newline (the append is now separator-safe, same rule as
+  the `.gitignore` helper); the entry loss with a missing `info/` directory
+  is also covered (it is created inside the resolved git dir only).
+  Fourth-round regressions added: symlinked `.gitignore` receiving no rules
+  with the rest of the install unaffected; symlinked `.git/info` leaving
+  the external exclude untouched; `.gitignore` mode preserved through
+  setup's append and unlink's rewrite; a foreign regular manifest refusing
+  setup, surviving unlink with its content intact; a symlinked manifest at
+  unlink refusing removal of a link whose records look ours; the exclude
+  entry anchored with the project prefix and absent from `git status` for
+  a subdirectory project; newline-safe append into `info/exclude`.
+  progress.md keeps only status, limits and the open gap; this card is the
+  detailed record.
+  Fifth review round (2026-12-01, four reproduced findings, all before
+  commit — the exclusion checks follow the manifest validation outcome and
+  the rewrite became byte-exact): (P2, standards) setup still hid a
+  manifest it had REFUSED — the final exclusion checks probed the path
+  with `-f`, which matched a foreign regular file, so `.gitignore` and
+  `info/exclude` hid the user's own file (`git check-ignore` confirmed) —
+  both checks are now gated on the manifest validation outcome
+  (`CLAUDE_MANIFEST_OURS`), never on a path probe; (P3, standards) the
+  unlink rewrite modified the user's last line: with no final newline, the
+  grep-based filter added one — the rewrite is now byte-exact (awk joins
+  the kept lines and restores the original trailing-newline convention);
+  (P2, spec) in a LINKED worktree the entry went into the private
+  `.git/worktrees/<name>/info/exclude`, which Git does not read — the
+  entry now goes to the SHARED exclude via `--git-common-dir` (resolved
+  against the target, keeping the relative-path guard), so a worktree's
+  manifest is covered too; (P2, spec) a project under a directory with
+  gitignore metacharacters (`pkg[web]`) produced an unescaped pattern that
+  Git read as a glob — the `--show-prefix` prefix is now escaped as a
+  literal path (`*`, `?`, `[`; a lone `]` is already literal).
+  `--absolute-git-dir`/`--git-path` were replaced by
+  `--git-common-dir` + `--show-prefix`; the worktree-private exclude
+  finding subsumed the relative-path containment guard from round 3, which
+  is kept.
+  Fifth-round regressions added: a refused foreign manifest receiving no
+  gitignore rule, no exclude entry and staying check-ignore-clean; a
+  linked worktree excluding the manifest through the shared exclude with
+  the private one never created; a `pkg[web]` project producing an escaped
+  anchored entry and a clean `git status`; a gitignore whose last line
+  lacks the newline keeping it through the recorded-rule rewrite (and a
+  newline-ending file keeping its trailing newline).
+  Sixth review round (2026-12-01, three reproduced findings, all before
+  commit — the manifest moved into the Git metadata, removing the entire
+  exclusion surface; the rewrite became failure-safe): (P1, standards) the
+  rewrite swallowed an awk failure (`|| :`) and moved the temp over
+  `.gitignore` anyway — a simulated awk exit 2 left a ZERO-BYTE
+  `.gitignore` while reporting the rule removed — the awk status is now
+  checked and the replacement happens ONLY after a successful rewrite
+  (failure → temp deleted, warning, rule left in place, exit 1);
+  (P2, spec) a failed cleanup (simulated mktemp failure) left the rule in
+  `.gitignore` but DELETED the manifest, so a second unlink could not
+  recognize or remove the rule — a failed cleanup now keeps the manifest
+  record pending (the caller marks `keep_manifest`), and a later unlink
+  completes it (verified with the broken-awk → working-awk sequence);
+  (P2, spec) the shared anchored exclusion hid foreign manifests in OTHER
+  worktrees: a user manifest in the main checkout stayed check-ignore
+  hidden after a worktree-only setup and unlink — the manifest now lives
+  INSIDE the Git metadata (`<git-dir>/agent-brains/manifest`, resolved via
+  `--absolute-git-dir`: per-worktree private for linked worktrees, shared
+  `.git` for normal repos; `.claude/` fallback only outside Git), which
+  Git never scans — no ignore rule, no exclusion entry, no escaping, no
+  worktree leak; `ensure_git_exclude_entry` and the manifest gitignore
+  rule were deleted wholesale, and the manifest-path guards (marker,
+  regular file, non-symlinked) apply identically in both scripts at the
+  new location.
+  Sixth-round regressions added: a repo project keeping its manifest in
+  the Git metadata (marker first line, invisible to `git status`, no
+  fallback file); a foreign file at the metadata path refusing setup and
+  unlink with its content intact and no link/rule created; a subdirectory
+  project keeping the manifest in the repository's Git metadata; a linked
+  worktree keeping the manifest in its OWN metadata while the main
+  checkout's user manifest stays check-ignore-clean through the worktree's
+  setup AND unlink; a metacharacter directory needing no exclusion at all;
+  a broken awk leaving the rule and the manifest record in place with the
+  second unlink completing the cleanup; no manifest rule in `.gitignore`
+  anywhere.
+  Seventh review round (2026-12-01, four reproduced findings, all before
+  commit — the manifest became per-project and containment-safe): (P1,
+  standards) with `.git/agent-brains` symlinked to an external directory,
+  setup wrote the manifest outside the repository — the guard only checked
+  the final file; BOTH scripts now require the manifest's parent directory
+  to resolve to itself (`claude_manifest_parent_ok`), refusing to write or
+  read through a symlinked parent; (P2, standards) a failed `mv` was still
+  reported as success, with the rule kept in `.gitignore`, the manifest
+  deleted and "Removed" printed — the replacement is now checked like the
+  rewrite (failure → temp deleted, warning, rule left, exit 1, record kept
+  pending for a retry); (P1, spec) two projects sharing one worktree shared
+  the metadata manifest, so unlink in one consumed the other's records —
+  the manifest name now carries a hash of the project's own resolved path
+  (`manifest-<project-key>`), isolating siblings in the same repository
+  and worktree; (P2, spec) after setup outside Git and a later `git init`,
+  unlink looked only in the metadata and left the link, the ignore rule and
+  the now-visible legacy manifest — unlink now recovers
+  `.claude/.agent-brains-manifest` (marker-validated) and completes the
+  cleanup, and setup migrates it into the metadata, so neither leaves the
+  old file visible in `git status`. The relocation also exposed a subshell
+  bug: `CLAUDE_MANIFEST_DIR` was assigned inside a command substitution and
+  lost — replaced by `claude_manifest_locate` setting both globals in the
+  parent shell.
+  Seventh-round regressions added: a symlinked manifest parent refusing
+  setup and unlink with the external directory untouched; a failing `mv`
+  keeping rule and record for a successful retry; two subdirectory projects
+  in one worktree keeping separate manifests with a user alias surviving;
+  unlink recovering a pre-git manifest (link, rule and legacy file cleaned,
+  no `git status` leftover); setup migrating a pre-git manifest into the
+  metadata.
+  Eighth review round (2026-12-01, four reproduced findings, all before
+  commit — the rollback completes across renames and never replays a
+  record): (P2, spec) renaming the checkout changed the absolute-path
+  manifest key, so unlink could not find the moved manifest and left the
+  link and rule behind — the key is now the project path RELATIVE to its
+  worktree root (`rev-parse --show-prefix`), stable when the whole checkout
+  moves while still isolating projects in one worktree; (P2, spec) a record
+  whose cleanup had succeeded stayed in the manifest, so after the user
+  replaced the link with a real directory and re-added the same
+  `.gitignore` rule, a second unlink deleted the user's rule — every record
+  is now dropped as soon as its cleanup succeeds (`claude_manifest_remove`,
+  grep-based so it does not depend on the tool that may have failed), and
+  only genuinely pending records keep the manifest; (P2, standards) a
+  regular file at `.git/agent-brains` passed the guards and `mkdir` aborted
+  setup AFTER `.opencode` and `.agents` were written — a non-directory at
+  the manifest path is now reported and the Claude step skipped, with the
+  rest of the run completing; (P3, standards) a failed `mv` left the record
+  for a retry but unlink still printed `Done!` and exited 0, contradicting
+  the recorded behavior — unlink now tracks real cleanup failures and exits
+  1 without `Done!`, while a user-changed recorded path stays a non-error
+  preservation.
+  Eighth-round regressions added: unlink after renaming the checkout; a
+  re-added user rule surviving a second unlink while the preserved link
+  record stays; a non-directory manifest path skipped in setup and unlink
+  with the rest of the install intact; the two failure paths asserting exit
+  1, no `Done!` and the pending record.
+  Ninth review round (2026-12-01, one reproduced P2 finding, before commit
+  — record and artifact can no longer disagree): the `.gitignore` rule was
+  removed BEFORE its manifest record was dropped, so a failure to write the
+  manifest (reproduced by failing `mktemp` only for the manifest temp file)
+  exited 1 while leaving the record of an already completed removal — a
+  rule the user re-added was then deleted by the next unlink. Both the
+  link and the rule now write a pending-removal record BEFORE the artifact
+  is touched; a failed record write touches nothing (the retry starts from
+  the same state), and a failed artifact removal leaves that record
+  pending so the cleanup stays retryable. The recorded `.claude/skills`
+  link gets the same ordering for the same reason.
+  Ninth-round regression added: with only the manifest rewrite failing, the
+  first unlink exits 1 with link, rule and records untouched, and the retry
+  completes the whole cleanup.
+  Tenth review round (2026-12-01, one reproduced P2 finding, before commit
+  — an interrupted cleanup is reconciled, never silently completed): a
+  SIGTERM (reproduced with a stubbed `rm`/`mv` killing its parent) between
+  the round-nine record update and the artifact removal lost the record, so
+  the next unlink exited 0, printed `Done!` and left the link or the rule
+  behind. A removal is now a two-phase operation recorded in the manifest
+  itself: the pending record is replaced by an INTENT (`<record> removing
+  <identity>`) before the artifact is touched, and the intent is dropped
+  only after the removal succeeds. The identity is the symlink's own
+  device:inode or the regular file's checksum:size (an mtime is only
+  accurate to the second), so a retry resumes the removal when the
+  artifact is still the very object the interrupted attempt described, and
+  preserves it — dropping the stale intent with a warning — when it
+  changed (the user replaced the link or put the rule back). A removal
+  that completed but whose finalization failed is finalized without
+  touching anything else.
+  Tenth-round regressions added: SIGTERM before the link removal and
+  before the rule removal each reconciled by the next unlink; a rule
+  re-added after an interruption preserved across two later unlinks; a
+  user-replaced link preserved; a completed removal with a failed
+  finalization finalized by the retry only.
+  Verification (after all ten rounds): `bash -n setup.sh unlink.sh
+  scaffold.sh`, `npm test` 775/775, `npm run typecheck`, `git diff
+  --check`, plus fixture smoke runs of every reproduced finding against
+  the real scripts (all review rounds).
+
+  Setup records ownership before adding the `.claude/skills` ignore rule.
+  The read-only manifest regression verifies that setup skips the rule
+  when it cannot record ownership and that unlink preserves an identical
+  rule later added by the user. Local verification: 776/776 tests,
+  typecheck, Bash syntax checks, and `git diff --check`.
+  An abrupt interruption between recording ownership and appending the
+  rule can still leave a stale ownership record.
 
 ## M3 — cleanup and decisions
 

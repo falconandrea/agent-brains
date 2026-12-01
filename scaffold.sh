@@ -7,6 +7,10 @@
 #   ./scaffold.sh /path/to/your-project
 #
 # This will create:
+#   AGENTS.md       — project agent directives
+#   CLAUDE.md       — Claude Code import of AGENTS.md (only when absent;
+#                     Claude Code reads AGENTS.md natively, but not in every
+#                     session type — the documented fallback is the import)
 #   .ai/context/    — PRD, PROJECT, APP_FLOW, GLOSSARY, TECH_STACK, ROADMAP, DESIGN_SYSTEM, database_schema
 #   .ai/features/   — Feature tracking with template
 #   .ai/memory/     — lessons.md, progress.md, reusable solution template
@@ -58,6 +62,20 @@ copy_if_missing() {
 
 echo "   📄 AGENTS.md"
 copy_if_missing "$SCRIPT_DIR/templates/AGENTS.md"             "$TARGET_DIR/AGENTS.md"
+
+echo "   📄 CLAUDE.md"
+if [ -f "$TARGET_DIR/AGENTS.md" ]; then
+    # Create only when the path is truly absent: a bare -f check would copy
+    # THROUGH a dangling symlink and INTO a directory at that path.
+    if [ -e "$TARGET_DIR/CLAUDE.md" ] || [ -L "$TARGET_DIR/CLAUDE.md" ]; then
+        echo "   ℹ️  CLAUDE.md already exists — skipping"
+    else
+        cp "$SCRIPT_DIR/templates/CLAUDE.md" "$TARGET_DIR/CLAUDE.md"
+        echo "   ✅ CLAUDE.md created"
+    fi
+else
+    echo "   ℹ️  CLAUDE.md skipped — no AGENTS.md to import"
+fi
 
 echo "   📂 context/"
 copy_if_missing "$TEMPLATE_DIR/context/PRD.md"              "$AI_DIR/context/PRD.md"

@@ -23,6 +23,13 @@
 # `full` is special-cased: it symlinks the whole .agents/skills dir so newly
 # installed skills appear automatically without editing any manifest.
 #
+# Claude Code does not discover skills in .agents/skills: project skills are
+# read from .claude/skills/<name>/SKILL.md. Every profile that links skills
+# therefore also creates .claude/skills → ../.agents/skills (a relative link
+# to the same linked skills dir, so profile switches are reflected without
+# touching the link; see README "Claude Code support" for the sources).
+# scaffold.sh adds the matching CLAUDE.md @AGENTS.md import when absent.
+#
 # OWNERSHIP MODEL (safety contract):
 #   This script only removes or replaces symlinks whose resolved destination
 #   is inside THIS repository (the canonical skill store, .agents/workflows,
@@ -34,6 +41,13 @@
 #   The profile manifest is resolved and validated BEFORE anything is
 #   modified, so an invalid profile cannot leave a partially cleared
 #   installation.
+#   The .claude artifacts go one step further: setup records what it CREATED
+#   in a provenance manifest — inside the Git metadata, keyed per project by
+#   its path relative to the worktree root
+#   (<git-dir>/agent-brains/manifest-<key>), or
+#   .claude/.agent-brains-manifest outside Git — because a link's destination
+#   there can legitimately coincide with the user's own alias: only recorded
+#   paths are agent-brains' for unlink.sh.
 
 set -euo pipefail
 
@@ -442,10 +456,278 @@ add_to_gitignore() {
         # would corrupt the existing entry and silently fail to ignore the
         # new one (e.g. ".agents" + ".pi/pi-brain.lock").
         if [ -s "$gitignore" ] && [ -n "$(tail -c 1 "$gitignore")" ]; then
-            echo "" >> "$gitignore"
+            printf '\n' >> "$gitignore" || return 1
         fi
-        echo "$entry" >> "$gitignore"
+        printf '%s\n' "$entry" >> "$gitignore" || return 1
         echo "   ✅ Added '$entry' to .gitignore"
+    fi
+}
+
+# Provenance manifest for the Claude Code artifacts (same model as
+# install-global-skills.sh's global manifest): only what this script CREATED
+# is recorded, so unlink.sh can remove exactly that and preserve anything
+# setup merely found — a destination alone proves nothing (the user may keep
+# their own link to the same surface). Each record stores the EXACT link
+# target written by setup: ownership is verified against readlink's raw
+# output, which works even when the destination is gone and never matches a
+# user substitution pointing at the same place. The manifest lives INSIDE
+# the repository's Git metadata, keyed by the project's path RELATIVE to its
+# worktree root (<git-dir>/agent-brains/manifest-<key> — never scanned by git
+# status, private per worktree, distinct for projects sharing one worktree,
+# never committed), so moving or renaming the whole checkout keeps the
+# manifest reachable; only outside Git does it fall back to
+# .claude/.agent-brains-manifest (nothing to hide from there). It is created
+# fresh with a marker first line; a foreign or symlinked file — or a
+# non-directory at the manifest directory path — is never used.
+CLAUDE_MANIFEST_MARKER="# agent-brains manifest"
+CLAUDE_SKILLS_LINK_OWNED=0
+CLAUDE_SKILLS_TARGET="../.agents/skills"
+CLAUDE_SKILLS_RECORD=".claude/skills $CLAUDE_SKILLS_TARGET"
+CLAUDE_GITIGNORE_RECORD=".gitignore .claude/skills"
+CLAUDE_GITIGNORE_RECORD_ADDED=0
+
+# Resolve the provenance manifest location: inside the repository's Git
+# metadata when the project is a Git repository — keyed by the project's path
+# RELATIVE to its worktree root, so two projects sharing one worktree never
+# share records and moving/renaming the whole checkout does not orphan the
+# manifest — otherwise beside the artifacts in .claude/. Sets
+# CLAUDE_MANIFEST_DIR and CLAUDE_MANIFEST directly (NOT through a command
+# substitution: the containment guard needs the resolved directory in the
+# parent shell). (Keep in sync with unlink.sh.)
+claude_manifest_locate() {
+    command -v git >/dev/null 2>&1 || return 1
+    local gd key prefix
+    prefix="$(git -C "$TARGET_DIR" rev-parse --show-prefix 2>/dev/null)" || return 1
+    gd="$(git -C "$TARGET_DIR" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
+    [ -n "$gd" ] || return 1
+    # --absolute-git-dir may return a path relative to TARGET_DIR: resolving
+    # it against this process's working directory would silently target
+    # another repository's files
+    case "$gd" in
+        /*) : ;;
+        *) gd="$TARGET_DIR/$gd" ;;
+    esac
+    gd="$(cd "$gd" 2>/dev/null && pwd -P)" || return 1
+    # "/" is the worktree root, "/sub/dir/" a nested project: a path relative
+    # to the root survives moving the checkout (an absolute path would not)
+    key="$(printf '%s' "/$prefix" | git -C "$TARGET_DIR" hash-object --stdin 2>/dev/null)" || return 1
+    [ -n "$key" ] || return 1
+    CLAUDE_MANIFEST_DIR="$gd/agent-brains"
+    CLAUDE_MANIFEST="$CLAUDE_MANIFEST_DIR/manifest-$key"
+}
+
+CLAUDE_MANIFEST_DIR="$TARGET_DIR/.claude"
+CLAUDE_MANIFEST="$CLAUDE_MANIFEST_DIR/.agent-brains-manifest"
+claude_manifest_locate || :
+
+# The manifest is agent-brains' only when it is a REGULAR, non-symlinked
+# file whose first line is the creation marker: a foreign regular file must
+# never authorize removals through records setup did not write, and a
+# symlinked manifest is never read through. (Keep in sync with unlink.sh.)
+claude_manifest_is_ours() {
+    claude_manifest_file_is_ours "$CLAUDE_MANIFEST"
+}
+
+claude_manifest_file_is_ours() {
+    local f="$1"
+    [ -f "$f" ] || return 1
+    [ ! -L "$f" ] || return 1
+    [ "$(head -n 1 "$f" 2>/dev/null)" = "$CLAUDE_MANIFEST_MARKER" ]
+}
+
+claude_manifest_records() {
+    claude_manifest_is_ours || return 1
+    grep -qxF "$1" "$CLAUDE_MANIFEST" 2>/dev/null
+}
+
+claude_manifest_add() {
+    if [ ! -f "$CLAUDE_MANIFEST" ]; then
+        mkdir -p "$(dirname "$CLAUDE_MANIFEST")" || return 1
+        echo "$CLAUDE_MANIFEST_MARKER" > "$CLAUDE_MANIFEST" || return 1
+    fi
+    if ! grep -qxF "$1" "$CLAUDE_MANIFEST" 2>/dev/null; then
+        echo "$1" >> "$CLAUDE_MANIFEST"
+    fi
+}
+
+# Drop one exact record when setup recorded an intended .gitignore addition
+# but could not append that rule. The record must not outlive the change it
+# owns, or a later unlink could remove a rule the user added themselves.
+claude_manifest_remove_record() {
+    local record="$1" tmp mode
+    claude_manifest_is_ours || return 1
+    grep -qxF "$record" "$CLAUDE_MANIFEST" 2>/dev/null || return 0
+    tmp="$(mktemp "$CLAUDE_MANIFEST.XXXXXX" 2>/dev/null)" || return 1
+    if ! grep -vxF "$record" "$CLAUDE_MANIFEST" > "$tmp"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    mode="$(stat -f '%Lp' "$CLAUDE_MANIFEST" 2>/dev/null || stat -c '%a' "$CLAUDE_MANIFEST" 2>/dev/null || :)"
+    [ -z "$mode" ] || chmod "$mode" "$tmp" 2>/dev/null || :
+    if mv -f "$tmp" "$CLAUDE_MANIFEST"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
+# The manifest's parent directory must resolve to the expected agent-brains
+# dir: a symlinked parent (e.g. .git/agent-brains -> an external directory)
+# would redirect the write or the read outside it. A missing directory is
+# fine — it is created on demand. (Keep in sync with unlink.sh.)
+claude_manifest_parent_ok() {
+    local dir="$CLAUDE_MANIFEST_DIR" parent
+    [ -n "$dir" ] || return 1
+    if [ -d "$dir" ] || [ -L "$dir" ]; then
+        parent="$(cd "$dir" 2>/dev/null && pwd -P)" || return 1
+        [ "$parent" = "$dir" ] || return 1
+    fi
+    return 0
+}
+
+# Recovery (keep in sync with unlink.sh's discovery): a manifest written
+# before the project became a Git repository still identifies setup's
+# artifacts. Move it to the keyed metadata location so both scripts agree and
+# the old file stops being visible in git status. Never overwrite anything
+# already at the metadata path, and never write through a symlinked parent.
+claude_manifest_migrate_legacy() {
+    local legacy="$TARGET_DIR/.claude/.agent-brains-manifest"
+    [ "$CLAUDE_MANIFEST" != "$legacy" ] || return 0
+    claude_manifest_is_ours && return 0
+    claude_manifest_file_is_ours "$legacy" || return 0
+    [ ! -e "$CLAUDE_MANIFEST" ] && [ ! -L "$CLAUDE_MANIFEST" ] || return 1
+    claude_manifest_parent_ok || return 1
+    mkdir -p "$CLAUDE_MANIFEST_DIR" || return 1
+    mv "$legacy" "$CLAUDE_MANIFEST" || return 1
+    echo "   ℹ️  moved the provenance manifest into the Git metadata"
+}
+
+# True when symlink $1 is exactly the link this script mints: its RAW target
+# equals the recorded one. Compared textually — readlink works even while the
+# destination is gone (a dangling recorded link must stay removable), and a
+# user substitution pointing at the same place through an absolute path must
+# NOT match. (Keep in sync with unlink.sh.)
+claude_skills_link_raw_ok() {
+    local link="$1" raw
+    [ -L "$link" ] || return 1
+    raw="$(readlink "$link" 2>/dev/null)" || return 1
+    [ "$raw" = "$CLAUDE_SKILLS_TARGET" ]
+}
+
+# Link the Claude Code project-skills surface to whatever .agents/skills this
+# run established: the whole-dir link's target (full) or the curated real dir
+# (profiled). The link is relative, so a later profile switch or a
+# full↔curated conversion is reflected through it without touching it. Same
+# refusal rules as the .agents links — but the surface is optional to setup,
+# so a conflict warns and preserves instead of failing the run:
+#   - a link already pointing at the project's .agents/skills is kept;
+#   - a foreign symlink or a real file/directory at .claude/skills is
+#     preserved and reported, never replaced or counted as installed;
+#   - .claude/ is created only when absent;
+#   - a symlinked .claude is never traversed (see below).
+# OWNERSHIP: only a link this script CREATED is recorded in the manifest,
+# and only a recorded, unchanged link counts as agent-brains' on later runs.
+# A found link pointing at the same surface — the user's own alias — is left
+# in place, never recorded and never claimed: CLAUDE_SKILLS_LINK_OWNED
+# (consumed by the .gitignore update) reflects the installation outcome.
+link_claude_skills() {
+    local target="$TARGET_DIR/.claude/skills"
+
+    # Attach Claude Code only to a skills surface this run owns. In full
+    # mode that means the whole-dir link is OURS (a foreign symlink or a
+    # real .agents left in place is not agent-brains content).
+    if [ "$PROFILE" = "full" ]; then
+        if ! link_points_to "$TARGET_DIR/.agents" "$REPO_AGENTS"; then
+            echo "   ℹ️  .agents whole-dir link not in place — .claude/skills not created"
+            return 0
+        fi
+    fi
+    if [ ! -d "$TARGET_DIR/.agents/skills" ]; then
+        echo "   ℹ️  no .agents/skills to expose — .claude/skills not created"
+        return 0
+    fi
+
+    # A symlinked .claude is never traversed: writing through it would
+    # modify content outside the project, and the relative target would
+    # resolve from the link's real parent — creating a dangling skills link
+    # while reporting success.
+    if [ -L "$TARGET_DIR/.claude" ]; then
+        echo "   ⚠️  .claude is a symlink (→ $(resolve_link "$TARGET_DIR/.claude")) — preserved, .claude/skills not created"
+        return 0
+    fi
+
+    # The provenance manifest is written BEFORE the link is created and is
+    # never written THROUGH: only a manifest this script created (marker
+    # first line) may receive records — a symlink or any foreign file at
+    # that path refuses the whole step, so foreign content can never
+    # authorize removals through records setup did not write. The
+    # validation outcome also drives the .gitignore update below: a refused
+    # manifest gets no rule.
+    # a symlinked manifest PARENT (e.g. .git/agent-brains -> an external
+    # directory) would redirect the write outside the repository: refuse
+    # unless the directory resolves to itself
+    if ! claude_manifest_parent_ok; then
+        echo "   ⚠️  the manifest directory is a symlink (→ $(resolve_link "$CLAUDE_MANIFEST_DIR")) — preserved, .claude/skills not created"
+        return 0
+    fi
+    # a regular file (or anything else) at the manifest directory path is
+    # equally unusable: creating the manifest there would abort mid-run with a
+    # cryptic mkdir error, after the other links were already written. The
+    # non-Git fallback directory is .claude itself, reported by the dedicated
+    # check below instead (a user file there is not a manifest conflict).
+    if [ "$CLAUDE_MANIFEST_DIR" != "$TARGET_DIR/.claude" ] \
+        && [ -e "$CLAUDE_MANIFEST_DIR" ] && [ ! -d "$CLAUDE_MANIFEST_DIR" ]; then
+        echo "   ⚠️  the provenance manifest directory is not a directory ($CLAUDE_MANIFEST_DIR) — preserved, .claude/skills not created"
+        return 0
+    fi
+    # a manifest from before a later git init moves to the metadata location;
+    # if that cannot happen, refuse the step instead of leaving two manifests
+    if ! claude_manifest_migrate_legacy; then
+        echo "   ⚠️  could not move the pre-Git manifest into the Git metadata — .claude/skills not created"
+        return 0
+    fi
+    if [ -L "$CLAUDE_MANIFEST" ]; then
+        echo "   ⚠️  .claude/.agent-brains-manifest is a symlink (→ $(resolve_link "$CLAUDE_MANIFEST")) — preserved, .claude/skills not created"
+        return 0
+    fi
+    if [ -e "$CLAUDE_MANIFEST" ]; then
+        if ! claude_manifest_is_ours; then
+            echo "   ⚠️  the provenance manifest exists and is NOT an agent-brains manifest — preserved, .claude/skills not created"
+            return 0
+        fi
+    fi
+
+    if [ -L "$target" ]; then
+        if claude_skills_link_raw_ok "$target"; then
+            if claude_manifest_records "$CLAUDE_SKILLS_RECORD"; then
+                CLAUDE_SKILLS_LINK_OWNED=1
+                echo "   ℹ️  .claude/skills already linked correctly"
+            else
+                echo "   ℹ️  .claude/skills points at the managed skills dir but was not created by agent-brains — left in place, not recorded"
+            fi
+        else
+            echo "   ⚠️  .claude/skills is a foreign symlink (→ $(resolve_link "$target")) — preserved"
+        fi
+    elif [ -e "$target" ]; then
+        echo "   ⚠️  .claude/skills exists and is NOT a symlink — skipping"
+        echo "       (agent-brains never replaces real content; remove it manually to link the project skills)"
+    elif [ -e "$TARGET_DIR/.claude" ] && [ ! -d "$TARGET_DIR/.claude" ]; then
+        echo "   ⚠️  .claude exists and is NOT a directory — cannot link .claude/skills — skipping"
+    else
+        local created_claude_dir=0
+        if [ ! -d "$TARGET_DIR/.claude" ]; then
+            mkdir -p "$TARGET_DIR/.claude"
+            created_claude_dir=1
+        fi
+        # record BEFORE creating: a manifest failure must never leave an
+        # unrecorded artifact behind
+        claude_manifest_add "$CLAUDE_SKILLS_RECORD"
+        if [ "$created_claude_dir" -eq 1 ]; then
+            claude_manifest_add ".claude"
+        fi
+        ln -s "$CLAUDE_SKILLS_TARGET" "$target"
+        CLAUDE_SKILLS_LINK_OWNED=1
+        echo "   ✅ .claude/skills → .agents/skills (Claude Code project skills)"
     fi
 }
 
@@ -539,6 +821,7 @@ if [ "$PROFILE" = "full" ]; then
     link_opencode
     prepare_full_agents
     link_agents_whole
+    link_claude_skills
 else
     echo "   Profile: $PROFILE (curated)"
     echo ""
@@ -548,10 +831,14 @@ else
         rm "$TARGET_DIR/.agents"
     fi
     link_agents_profiled "$PROFILE" "$RESOLVED_SKILLS"
+    link_claude_skills
 fi
 
 # Update .gitignore
-if [ -f "$TARGET_DIR/.gitignore" ]; then
+# A symlinked .gitignore is the user's file elsewhere: appending through it
+# would write rules outside the project (and unlink could never clean them),
+# so the whole gitignore update is skipped and reported.
+if [ -f "$TARGET_DIR/.gitignore" ] && [ ! -L "$TARGET_DIR/.gitignore" ]; then
     echo ""
     echo "📝 Updating .gitignore..."
     if ! grep -q "\.opencode" "$TARGET_DIR/.gitignore" && ! grep -q "\.agents" "$TARGET_DIR/.gitignore"; then
@@ -560,11 +847,50 @@ if [ -f "$TARGET_DIR/.gitignore" ]; then
     fi
     add_to_gitignore ".opencode"
     add_to_gitignore ".agents"
+    # The .claude/skills rule must follow the INSTALLATION outcome (the
+    # link-claude step decides ownership): a preserved real directory or a
+    # link agent-brains merely found keeps user skills visible to Git.
+    # When setup ADDS the rule it records that in the manifest, so unlink
+    # removes exactly the rule it added — never one the user already had;
+    # and a recorded rule is cleaned even when the link was removed by hand
+    # before unlink, so it cannot hide a re-created local directory.
+    if [ "$CLAUDE_SKILLS_LINK_OWNED" -eq 1 ]; then
+        if ! grep -qxF ".claude/skills" "$TARGET_DIR/.gitignore" 2>/dev/null; then
+            # Record ownership BEFORE changing .gitignore. A failed manifest
+            # write must leave no unowned ignore rule behind. If the append
+            # fails, discard only a record created by this attempt so unlink
+            # cannot later mistake a user-added rule for ours.
+            CLAUDE_GITIGNORE_RECORD_ADDED=0
+            if ! claude_manifest_records "$CLAUDE_GITIGNORE_RECORD"; then
+                if ! claude_manifest_add "$CLAUDE_GITIGNORE_RECORD"; then
+                    echo "   ⚠️  could not update the provenance manifest — '.claude/skills' left out of .gitignore"
+                else
+                    CLAUDE_GITIGNORE_RECORD_ADDED=1
+                fi
+            fi
+            if claude_manifest_records "$CLAUDE_GITIGNORE_RECORD"; then
+                if ! add_to_gitignore ".claude/skills"; then
+                    if [ "$CLAUDE_GITIGNORE_RECORD_ADDED" -eq 1 ] \
+                        && ! claude_manifest_remove_record "$CLAUDE_GITIGNORE_RECORD"; then
+                        echo "   ⚠️  could not roll back the .gitignore ownership record"
+                    fi
+                    echo "   ⚠️  could not add '.claude/skills' to .gitignore"
+                fi
+            fi
+        fi
+    fi
+    # the provenance manifest lives inside the Git metadata: it never needs
+    # a gitignore rule or an info/exclude entry
     add_to_gitignore ".pi/pi-brain.lock"
     add_to_gitignore ".pi/pi-brain/"
 else
-    echo ""
-    echo "   ℹ️  No .gitignore found — skipping gitignore update"
+    if [ -L "$TARGET_DIR/.gitignore" ]; then
+        echo ""
+        echo "   ℹ️  .gitignore is a symlink (→ $(resolve_link "$TARGET_DIR/.gitignore")) — gitignore update skipped (rules would be written outside the project)"
+    else
+        echo ""
+        echo "   ℹ️  No .gitignore found — skipping gitignore update"
+    fi
 fi
 
 echo ""

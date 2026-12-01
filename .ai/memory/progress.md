@@ -1,6 +1,6 @@
 # Progress
 
-**Last Updated:** 2026-11-30
+**Last Updated:** 2026-12-01
 **Current Phase:** Global workflow validation complete; M4 rollout and
 existing technical follow-ups remain open. Post-stop plan revision:
 T1–T10 implemented and approved — T7 committed (`94cc164`), T8
@@ -274,6 +274,15 @@ observation remains queued.
   `git diff --check`.
   [U13](../features/main-review-hardening/tasks-main-review-hardening.md).
 
+- [x] U12 Claude Code support implemented locally (2026-11-30).
+  Profile-aware skill linking, `CLAUDE.md` scaffolding, and manifest-based
+  cleanup verified locally with 776 passing tests, typecheck, Bash syntax
+  checks, and `git diff --check`. Authenticated Claude Code validation is
+  pending: check instructions in `/memory` and skills in the `/` menu.
+  If directory-symlink discovery fails, use per-skill symlinks inside a
+  real `.claude/skills/` directory.
+  [U12 implementation, evidence and limits](../features/main-review-hardening/tasks-main-review-hardening.md#m2--multi-tool-setup-parity).
+
 - [x] Implement the post-stop plan revision path (design context: the
   user-run Carefinder pilot exposed that ordinary resume does not ingest
   requirement corrections). Complete (2026-11-20): T1–T10 implemented and
@@ -423,9 +432,10 @@ read-only inspection at `468f014`, no suite or live workflow rerun):
    Continue only with separate per-repository authorization and live discovery
    before removing destination-proven managed links.
 3. RV1, RV2 and RV3 are resolved. Keep optional parser extraction T7
-   separate. U12 remains open (U13 completed 2026-11-30; U14 committed in
-   `b9e85db`); T8 is covered by U6/U8. Apply T10 verification to
-   implementation work.
+   separate. M2's remaining hardening items are implemented: U12, U13
+   (2026-11-30) and U14 (`b9e85db`) are complete; U12's live Claude Code
+   session confirmation is the open follow-up recorded above. T8 is covered
+   by U6/U8. Apply T10 verification to implementation work.
    [Hardening tasks](../features/main-review-hardening/tasks-main-review-hardening.md).
 4. RV4: capture observed failing/passing checks on the next suitable real task.
    The local verification pilot has no target; explicit verification outcomes

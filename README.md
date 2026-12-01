@@ -47,6 +47,7 @@ Existing project-local setup stays available during that gradual rollout.
 │
 ├── templates/              # → Copied to projects (project-specific context)
 │   ├── AGENTS.md            #   Project-level agent guidance
+│   ├── CLAUDE.md            #   Claude Code import of AGENTS.md (@AGENTS.md)
 │   └── .ai/
 │       ├── agents/         #   issue-tracker.md (local tracker convention)
 │       ├── context/        #   PRD, GLOSSARY, APP_FLOW, TECH_STACK, ROADMAP, DB schema
@@ -238,6 +239,36 @@ exact ID. An `opencode`-only link therefore needs no `.agents/workflows`
 dependency; the agents work as long as the global catalog (or a project-local
 `.agents/skills`) is discoverable. Link `.agents` only when you also want the
 project-local skill aliases and legacy compatibility path.
+
+### Claude Code support (AGENTS.md verification and `.claude/skills`)
+
+```bash
+./setup.sh /path/to/project laravel  # or full
+./scaffold.sh /path/to/project
+```
+
+- **Skills.** Setup creates `.claude/skills → ../.agents/skills` when the
+  path is free. The link follows profile changes automatically.
+  In `full` mode it requires the managed `.agents` link. The `opencode`
+  mode skips Claude skills. Claude Code discovers project skills under
+  `.claude/skills/`. [Claude skills documentation](https://code.claude.com/docs/en/skills)
+- **Instructions.** Scaffold creates `CLAUDE.md` with `@AGENTS.md` when
+  `AGENTS.md` exists and the destination is free. Claude Code v2.1.277+
+  can also read `AGENTS.md` directly, depending on project instruction
+  settings and which Claude instruction files are present.
+  [Claude project instructions](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md)
+- **Existing configuration and cleanup.** Setup preserves occupied paths
+  and can add a rule to an existing regular `.gitignore` for the link
+  it owns. Run `./unlink.sh /path/to/project agents` to remove the
+  recorded link and ignore rule. Pre-existing Claude configuration and
+  user-supplied ignore rules are preserved.
+  [U12 implementation, evidence and limits](.ai/features/main-review-hardening/tasks-main-review-hardening.md#m2--multi-tool-setup-parity)
+
+**Live verification pending.** In an authenticated Claude Code session, check
+`/memory` for instructions and the `/` menu for skills. The docs describe
+symlinks for individual skill folders. If the CLI skips the directory-level
+link, use individual skill symlinks inside a real `.claude/skills/` directory.
+[Claude directory documentation](https://code.claude.com/docs/en/claude-directory)
 
 ### Existing project (with local configurations)
 
@@ -620,7 +651,7 @@ The frontend skills are split by **intent**, not by "frontend" in general. Trigg
 
 ## Notes
 
-- `.opencode` and `.agents` in consuming projects are **personal dev configs** (like `.vscode/`) → `.gitignore`
+- `.opencode` and `.agents` in consuming projects are **personal dev configs** (like `.vscode/`) → `.gitignore`; the machine-specific `.claude/skills` link created by `setup.sh` joins them
 - `.ai/` is **project documentation** → commit to the project repo
 - `extra/skills/` contains optional, tool-specific skills for manual use; it is not part of the agent profiles or setup flow
 - reusable diagnoses live in project-owned `.ai/memory/solutions/`; the
