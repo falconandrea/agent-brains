@@ -158,9 +158,10 @@ observation remains queued.
   AC5 check is pending. Documentation/evidence committed as `9ce1a8e`.
   [Acceptance and limits](../../docs/evals/global-workflows/T7-2026-11-08.md#final-residual-validation-and-acceptance-reconciliation--2026-11-10).
 - M1 (`6567873`) and M2 (`06039e9`) are committed. M4's first wave is
-  reviewed and committed; rollout remains incomplete. The migration log
-  records ga-analytics/recovery work through 2026-11-04 as uncommitted
-  and awaiting review; its current checkout has not been re-inspected.
+  reviewed and committed; rollout remains incomplete. The ga-analytics
+  migration and its approved follow-up are committed as `f7d9da3`
+  (2026-11-05); the 2026-12-01 read-only re-audit found the checkout
+  clean at `ce96a3f` and conforming, and realigned the plan record.
   [Migration status and log](../../docs/plans/cross-harness-workflow-migration.md).
 - RV1 is resolved and committed as `9c1647d`. Historical verification:
   484/484 tests, typecheck and diff check passed. Limits: local Git 2.54
@@ -428,9 +429,13 @@ read-only inspection at `468f014`, no suite or live workflow rerun):
    no new evaluation project is opened for it. Preserve deterministic
    rejection and document/resume contracts; T7 parser extraction remains
    separate. T9 is complete and superseded by 1.5.2.
-2. Review ga-analytics migration/recovery evidence before further M4 work.
-   Continue only with separate per-repository authorization and live discovery
-   before removing destination-proven managed links.
+2. ga-analytics migration/recovery evidence was reviewed read-only on
+   2026-12-01; see the 2026-12-01 row in the
+   [migration log](../../docs/plans/cross-harness-workflow-migration.md).
+   Open decisions recorded there: a tracked replacement for the absent
+   AGENTS/Boost integrity guard and an explicit rollback baseline for the
+   committed state. Continue only with separate per-repository authorization
+   and live discovery before removing destination-proven managed links.
 3. RV1, RV2 and RV3 are resolved. Keep optional parser extraction T7
    separate. M2's remaining hardening items are implemented: U12, U13
    (2026-11-30) and U14 (`b9e85db`) are complete; U12's live Claude Code
