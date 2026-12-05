@@ -262,6 +262,18 @@ observation remains queued.
 
 ## Next actions
 
+- [x] Claude Code runtime pilot for read-only roles (2026-12-04, uncommitted): `runtime: "claude-code"`
+  in role config routes the reviewer through `claude -p` (`src/claude/claude-code-runner.ts`,
+  `src/composite-agent-runner.ts`, wired in `extensions/pi-brain.ts`); `npm test` 785+ pass,
+  one real Haiku run validated through `validateReviewResult`. Open: a real `/feature`
+  run with the Claude reviewer, planner questions via an `ask_user_batch` MCP bridge (the planner itself runs on `claude -p` without questions, assumptions stated),
+  usage/limit observation on the 20$ plan. `pi-claude-bridge` deliberately not used
+  (policy ambiguity; ban report in its issue #118).
+- [x] Claude Code global distribution (2026-12-04, uncommitted): `install-global-skills.sh`
+  now links the catalog into `~/.claude/skills` (preview/apply/rollback/doctor,
+  manifest entries `.claude/skills/<name>`), covered by a new test in
+  `tests/global-install.test.ts`; `npm test` 776 pass before the new test. Open: a
+  Claude Code agent/command adapter equivalent to the OpenCode ones.
 - [x] Protect existing feature artifacts on rerun and close U14 (2026-11-29,
   committed in `b9e85db`). The `/feature` write path reuses an earlier
   directory only when both documents carry the request description's marker,

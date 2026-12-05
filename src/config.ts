@@ -18,6 +18,8 @@ import { join } from "node:path";
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface RoleConfig {
+  /** Engine that executes the role. Absent means "pi". "claude-code" = `claude -p` (read-only roles only). */
+  runtime?: "pi" | "claude-code";
   /** Pi provider id, e.g. "zai" | "openai-codex" | "openrouter" | "anthropic". */
   provider?: string;
   /** Provider-specific model id. Never hard-coded in core logic. */
@@ -147,6 +149,17 @@ export function normalizeConfig(raw: PiBrainConfig): { config: PiBrainConfig; wa
     }
     return DEFAULT_VERIFY_TIMEOUT_MS;
   };
+
+  for (const [role, cfg] of Object.entries(raw.roles ?? {})) {
+    if (cfg.runtime !== undefined && cfg.runtime !== "pi" && cfg.runtime !== "claude-code") {
+      warnings.push(`roles.${role}.runtime: unknown value ${JSON.stringify(cfg.runtime)} — using "pi"`);
+      delete cfg.runtime;
+    }
+    if (cfg.runtime === "claude-code" && cfg.readOnly !== true && role !== "planner") {
+      warnings.push(`roles.${role}.runtime: "claude-code" supports read-only roles (and the planner) only — using "pi"`);
+      delete cfg.runtime;
+    }
+  }
 
   return {
     config: {

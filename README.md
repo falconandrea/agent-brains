@@ -80,6 +80,9 @@ project setup or profile selection:
   discover them; personal skills stay in the same directory and name conflicts
   are skipped without replacing content; a same-name skill already defined in
   OpenCode's higher-priority global skills directory is also skipped);
+- per-skill links from the catalog into `~/.claude/skills` for Claude Code,
+  with the same conflict rules (global `~/.claude/CLAUDE.md` stays personal and
+  is not managed here);
 - the standalone OpenCode `/spec-and-tasks` command adapter under
   `~/.config/opencode/commands/` — never the whole `.opencode` directory;
 - the seven OpenCode workflow agent adapters (`astro`, `laravel`, `nextjs`,

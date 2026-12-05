@@ -167,6 +167,30 @@ to repeat the global settings; specify only what you want to change:
 }
 ```
 
+### Claude Code runtime for read-only roles (pilot)
+
+A read-only role can run through the user's own Claude Code login instead of a
+Pi provider:
+
+```json
+{ "roles": { "reviewer": { "runtime": "claude-code", "model": "sonnet", "readOnly": true } } }
+```
+
+`runtime` is optional (absent = `pi`). With `claude-code` the harness launches
+the unmodified `claude -p` binary (`src/claude/claude-code-runner.ts`) with
+`--tools Read,Grep,Glob`, `--no-session-persistence`, `--strict-mcp-config` and
+the result schema as `--json-schema`; the structured output still goes through
+`validateReviewResult`. `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` are stripped
+from the child so the subscription login is used; `--bare`, copied tokens and
+proxies are deliberately not used (Anthropic legal-and-compliance page, checked
+2026-12-04). The planner is also supported (its read-only tools map to
+`Read,Grep,Glob`), but without `ask_user_batch`: it is told it cannot ask
+questions and must state its assumptions. Writable roles are not supported:
+config normalization warns and falls back to `pi`. Usage and
+cost come from the CLI JSON; cancellation kills the child process. Pilot
+status: unit tests with a fake spawn plus one real Haiku run on this repo;
+no real `/feature` run yet.
+
 ### Verification timeout
 
 Each verification command runs under a finite timeout so a hung test or a

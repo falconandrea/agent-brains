@@ -30,6 +30,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 
 import { loadConfig } from "../src/config.ts";
+import { routeRuntimes } from "../src/composite-agent-runner.ts";
 import { detectStack } from "../src/stack.ts";
 import { listProfiles, resolveProfile } from "../src/profiles.ts";
 import { RealGitService, ShellVerifyRunner } from "../src/shell.ts";
@@ -134,16 +135,20 @@ export default function piBrain(pi: ExtensionAPI): void {
           active = next;
         },
         acquireLock: () => acquireRunLock(cwd, { runId, workflow: "feature" }),
-        createAgents: () =>
-          PiAgentRunner.create({
+        createAgents: async () =>
+          routeRuntimes(
+            await PiAgentRunner.create({
+              cwd,
+              askUser: (q) => human.askFromChild(q),
+              // U8 (F6): the per-agent-event status is a UI effect fired from the
+              // runtime's listener during the run — outside the launcher's own
+              // guard. `agentStatus` makes it best-effort so a stale ctx cannot
+              // interrupt the agent.
+              onEvent: agentStatus((text) => human.status(text)),
+            }),
+            config,
             cwd,
-            askUser: (q) => human.askFromChild(q),
-            // U8 (F6): the per-agent-event status is a UI effect fired from the
-            // runtime's listener during the run — outside the launcher's own
-            // guard. `agentStatus` makes it best-effort so a stale ctx cannot
-            // interrupt the agent.
-            onEvent: agentStatus((text) => human.status(text)),
-          }),
+          ),
         openRunLog: () => RunLog.open(cwd, runId),
         onFailure: (failure) => {
           switch (failure.kind) {
@@ -273,13 +278,17 @@ export default function piBrain(pi: ExtensionAPI): void {
           },
           notify: (message, level) => ctx.ui.notify(message, level),
           human,
-          createAgents: () =>
-            PiAgentRunner.create({
+          createAgents: async () =>
+            routeRuntimes(
+              await PiAgentRunner.create({
+                cwd,
+                askUser: (q) => new PiHumanInput(() => ctx, "live").askFromChild(q),
+                // U8 (F6): best-effort per-agent-event status, same guard as /feature.
+                onEvent: agentStatus((text) => new PiHumanInput(() => ctx, "live").status(text)),
+              }),
+              config,
               cwd,
-              askUser: (q) => new PiHumanInput(() => ctx, "live").askFromChild(q),
-              // U8 (F6): best-effort per-agent-event status, same guard as /feature.
-              onEvent: agentStatus((text) => new PiHumanInput(() => ctx, "live").status(text)),
-            }),
+            ),
           makeAbort: () => new AbortController(),
           config,
           profilesDir: PROFILES_DIR,
@@ -522,12 +531,16 @@ export default function piBrain(pi: ExtensionAPI): void {
         }
       }
 
-      agents = await PiAgentRunner.create({
+      agents = routeRuntimes(
+        await PiAgentRunner.create({
+          cwd,
+          askUser: (q) => new PiHumanInput(() => ctx, "live").askFromChild(q),
+          // U8 (F6): best-effort per-agent-event status, same guard as /feature.
+          onEvent: agentStatus((text) => new PiHumanInput(() => ctx, "live").status(text)),
+        }),
+        config,
         cwd,
-        askUser: (q) => new PiHumanInput(() => ctx, "live").askFromChild(q),
-        // U8 (F6): best-effort per-agent-event status, same guard as /feature.
-        onEvent: agentStatus((text) => new PiHumanInput(() => ctx, "live").status(text)),
-      });
+      );
     } catch (err) {
       lock.release();
       ctx.ui.notify(`pi-brain: could not resume ${runId} — ${(err as Error).message}`, "error");

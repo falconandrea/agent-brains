@@ -2,7 +2,8 @@
 # Global distribution of the canonical agent-brains skill catalog.
 # The default is a read-only preview.
 #
-# Resources managed here: per-skill links in DIR/.agents/skills, the standalone
+# Resources managed here: per-skill links in DIR/.agents/skills (Codex/OpenCode)
+# and DIR/.claude/skills (Claude Code), the standalone
 # OpenCode planning command, seven OpenCode workflow agent adapters, and — only
 # when not already registered — the Pi package registration for this checkout,
 # performed through Pi's own package manager. Conflicts, missing harness
@@ -23,7 +24,7 @@ usage() {
 Usage: ./install-global-skills.sh [--apply | --rollback | --doctor] [--home DIR]
 
 Default: print a read-only preview. --apply links non-conflicting skills into
-DIR/.agents/skills, the standalone OpenCode command into
+DIR/.agents/skills and DIR/.claude/skills, the standalone OpenCode command into
 DIR/.config/opencode/commands, the seven OpenCode agent adapters into
 DIR/.config/opencode/agents, and registers this checkout as a global Pi
 package through `pi install` when no such registration exists. Anything
@@ -76,6 +77,7 @@ HOME_DIR="$(cd "$HOME_DIR" && pwd -P)"
 
 MANIFEST="$HOME_DIR/.agents/.agent-brains-global-manifest"
 GLOBAL_SKILLS="$HOME_DIR/.agents/skills"
+CLAUDE_SKILLS="$HOME_DIR/.claude/skills"
 PI_AGENT_DIR="${PI_CODING_AGENT_DIR:-$HOME_DIR/.pi/agent}"
 PI_SETTINGS="$PI_AGENT_DIR/settings.json"
 PI_KEY="pi-package"
@@ -121,6 +123,7 @@ is_agent() {
 report_roots() {
     say "Catalog: $SKILLS_DIR"
     say "Codex/OpenCode skills: $GLOBAL_SKILLS"
+    say "Claude Code skills: $CLAUDE_SKILLS"
     if [ -n "${XDG_CONFIG_HOME:-}" ]; then
         say "OpenCode config root: $OPENCODE_CONFIG_ROOT (XDG_CONFIG_HOME override in effect)"
     else
@@ -156,6 +159,7 @@ manifest_relocation_evidence() {
         [ -n "${rel:-}" ] || continue
         case "$rel" in
             .agents/skills/*) expected="$SKILLS_DIR/${rel#.agents/skills/}" ;;
+            .claude/skills/*) expected="$SKILLS_DIR/${rel#.claude/skills/}" ;;
             .config/opencode/commands/spec-and-tasks.md|"$COMMAND_REL") expected="$COMMAND_SRC" ;;
             .config/opencode/agents/*|"$AGENTS_DIR_REL"/*)
                 case "$rel" in
@@ -214,6 +218,11 @@ read_manifest() {
         case "$rel" in
             .agents/skills/*)
                 name="${rel#.agents/skills/}"
+                case "$name" in ''|.|..|*/*) fail "invalid manifest skill path: $rel" ;; esac
+                expected="$SKILLS_DIR/$name"
+                ;;
+            .claude/skills/*)
+                name="${rel#.claude/skills/}"
                 case "$name" in ''|.|..|*/*) fail "invalid manifest skill path: $rel" ;; esac
                 expected="$SKILLS_DIR/$name"
                 ;;
@@ -281,6 +290,13 @@ preview() {
         elif [ -e "$dst" ] || [ -L "$dst" ]; then say "CONFLICT (preserved): $name"; conflicts=$((conflicts + 1))
         else say "LINK: $name"; count=$((count + 1)); fi
     done
+    for src in "$SKILLS_DIR"/*; do
+        is_skill "$src" || continue
+        name="$(basename "$src")"; dst="$CLAUDE_SKILLS/$name"
+        if link_points_to "$dst" "$src"; then say "ALREADY LINKED: Claude Code skill $name"
+        elif [ -e "$dst" ] || [ -L "$dst" ]; then say "CONFLICT (preserved): Claude Code skill $name"; conflicts=$((conflicts + 1))
+        else say "LINK: Claude Code skill $name"; count=$((count + 1)); fi
+    done
     if link_points_to "$GLOBAL_COMMAND" "$COMMAND_SRC"; then say "ALREADY LINKED: OpenCode /spec-and-tasks command"
     elif [ -e "$GLOBAL_COMMAND" ] || [ -L "$GLOBAL_COMMAND" ]; then say "CONFLICT (preserved): OpenCode /spec-and-tasks command"; conflicts=$((conflicts + 1))
     else say "LINK: OpenCode /spec-and-tasks command"; count=$((count + 1)); fi
@@ -317,6 +333,7 @@ apply_install() {
     [ -f "$COMMAND_SRC" ] || fail "OpenCode adapter not found: $COMMAND_SRC"
     [ -d "$AGENTS_SRC_DIR" ] || fail "OpenCode agent adapters not found: $AGENTS_SRC_DIR"
     check_no_symlink_parents "$HOME_DIR/.agents/skills"
+    check_no_symlink_parents "$CLAUDE_SKILLS"
     check_no_symlink_parents "$(dirname "$GLOBAL_COMMAND")"
     check_no_symlink_parents "$GLOBAL_AGENTS"
     if [ -f "$MANIFEST" ] && manifest_relocation_evidence; then
@@ -336,7 +353,7 @@ apply_install() {
     done <<EOF
 $previous
 EOF
-    mkdir -p "$GLOBAL_SKILLS" "$(dirname "$GLOBAL_COMMAND")" "$GLOBAL_AGENTS" "$(dirname "$MANIFEST")"
+    mkdir -p "$GLOBAL_SKILLS" "$CLAUDE_SKILLS" "$(dirname "$GLOBAL_COMMAND")" "$GLOBAL_AGENTS" "$(dirname "$MANIFEST")"
     tmp="$MANIFEST.tmp.$$"; TMP_MANIFEST="$tmp"; TMP_TRACK="$tmp.links"
     [ ! -e "$tmp" ] && [ ! -L "$tmp" ] || fail "temporary manifest path already exists: $tmp"
     : > "$TMP_TRACK"
@@ -351,6 +368,17 @@ EOF
         else
             ln -s "$src" "$dst"; printf '%s\n' "$dst" >> "$TMP_TRACK"
             say "LINKED: $name"
+            new_manifest="$(printf '%s\n%s\t%s' "$new_manifest" "$rel" "$src" | sed '/^$/d')"
+        fi
+    done
+    for src in "$SKILLS_DIR"/*; do
+        is_skill "$src" || continue
+        name="$(basename "$src")"; dst="$CLAUDE_SKILLS/$name"; rel=".claude/skills/$name"
+        if link_points_to "$dst" "$src"; then say "ALREADY LINKED: Claude Code skill $name"
+        elif [ -e "$dst" ] || [ -L "$dst" ]; then say "CONFLICT (preserved): Claude Code skill $name"; conflicts=$((conflicts + 1))
+        else
+            ln -s "$src" "$dst"; printf '%s\n' "$dst" >> "$TMP_TRACK"
+            say "LINKED: Claude Code skill $name"
             new_manifest="$(printf '%s\n%s\t%s' "$new_manifest" "$rel" "$src" | sed '/^$/d')"
         fi
     done
@@ -411,6 +439,7 @@ EOF
 
 rollback() {
     check_no_symlink_parents "$HOME_DIR/.agents/skills"
+    check_no_symlink_parents "$CLAUDE_SKILLS"
     check_no_symlink_parents "$(dirname "$GLOBAL_COMMAND")"
     check_no_symlink_parents "$GLOBAL_AGENTS"
     [ -f "$MANIFEST" ] || { say "No installer manifest; nothing to roll back."; exit 0; }
@@ -454,6 +483,8 @@ EOF
     rmdir "$(dirname "$GLOBAL_AGENTS")" 2>/dev/null || :
     rmdir "$(dirname "$GLOBAL_COMMAND")" 2>/dev/null || :
     rmdir "$(dirname "$GLOBAL_SKILLS")" 2>/dev/null || :
+    rmdir "$CLAUDE_SKILLS" 2>/dev/null || :
+    rmdir "$HOME_DIR/.claude" 2>/dev/null || :
     rmdir "$HOME_DIR/.agents" 2>/dev/null || :
     rmdir "$HOME_DIR/.config/opencode" 2>/dev/null || :
     rmdir "$HOME_DIR/.config" 2>/dev/null || :
@@ -486,6 +517,17 @@ doctor() {
             elif [ -d "$SKILLS_DIR/$name" ]; then say "DUPLICATE: global '$name' exists as user content (preserved)"; issues=$((issues + 1)); fi
         done
     else say "INFO: global skill directory is not present"; fi
+    if [ -d "$CLAUDE_SKILLS" ]; then
+        for path in "$CLAUDE_SKILLS"/*; do
+            [ -e "$path" ] || [ -L "$path" ] || continue
+            name="$(basename "$path")"
+            if [ -L "$path" ]; then
+                target="$(readlink "$path")"; case "$target" in /*) ;; *) target="$(cd "$(dirname "$path")" && pwd -P)/$target" ;; esac
+                if [ ! -e "$path" ]; then say "FAIL: broken Claude Code skill link: $name"; issues=$((issues + 1))
+                elif [ -d "$SKILLS_DIR/$name" ] && [ "$target" != "$SKILLS_DIR/$name" ]; then say "DUPLICATE: Claude Code '$name' differs from catalog (preserved)"; issues=$((issues + 1)); fi
+            elif [ -d "$SKILLS_DIR/$name" ]; then say "DUPLICATE: Claude Code '$name' exists as user content (preserved)"; issues=$((issues + 1)); fi
+        done
+    else say "INFO: Claude Code skill directory is not present"; fi
     if [ -d "$OPENCODE_CONFIG_ROOT/skills" ]; then
         for path in "$OPENCODE_CONFIG_ROOT/skills"/*; do
             [ -e "$path" ] || [ -L "$path" ] || continue
@@ -577,6 +619,9 @@ EOF
     if [ -f "$HOME_DIR/.config/opencode/opencode.json" ]; then
         say "INFO: OpenCode global config file is present (values not read)"
     else say "INFO: OpenCode global config file is absent"; fi
+    if [ -f "$HOME_DIR/.claude/settings.json" ]; then
+        say "INFO: Claude Code settings file is present (values not read)"
+    else say "INFO: Claude Code settings file is absent"; fi
     if [ -f "$HOME_DIR/.codex/config.toml" ]; then
         say "INFO: Codex global config file is present (values not read)"
     else say "INFO: Codex global config file is absent"; fi

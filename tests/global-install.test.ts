@@ -592,3 +592,24 @@ test("repeat rollback after a completed rollback is a safe no-op", () => {
     assert.equal(existsSync(join(home, ".pi")), true, "Pi settings dir is not removed wholesale");
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
+
+test("apply links every catalog skill into Claude Code's skills dir and rollback removes only those links", () => {
+  const home = fixture();
+  try {
+    const personal = join(home, ".claude", "skills", "my-own-skill");
+    mkdirSync(personal, { recursive: true });
+    writeFileSync(join(personal, "SKILL.md"), "personal\n");
+    const preview = run(home);
+    assert.match(preview.stdout, /LINK: Claude Code skill spec-and-tasks/);
+    assert.equal(existsSync(join(home, ".claude", "skills", "spec-and-tasks")), false);
+    run(home, ["--apply"]);
+    const link = join(home, ".claude", "skills", "spec-and-tasks");
+    assert.ok(lstatSync(link).isSymbolicLink());
+    assert.equal(readlinkSync(link), join(ROOT, ".agents", "skills", "spec-and-tasks"));
+    assert.match(run(home, ["--apply"]).stdout, /ALREADY LINKED: Claude Code skill spec-and-tasks/);
+    const rollback = run(home, ["--rollback"]);
+    assert.equal(rollback.status, 0, rollback.stderr);
+    assert.equal(existsSync(link), false);
+    assert.equal(readFileSync(join(personal, "SKILL.md"), "utf8"), "personal\n");
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});

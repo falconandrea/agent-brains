@@ -145,5 +145,5 @@ Required before declaring done:
 - [ ] The hypothesis that turned out correct is stated in the commit / PR message, so the next debugger learns
 
 If the finished diagnosis is positively verified and contains reusable,
-non-obvious knowledge, tell the user that `$solution-capture` can assess it.
+non-obvious knowledge, tell the user that the `solution-capture` skill can assess it.
 Do not invoke capture or write a solution automatically.

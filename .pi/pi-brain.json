@@ -12,9 +12,8 @@
       "thinking": "high"
     },
     "reviewer": {
-      "provider": "openai-codex",
-      "model": "gpt-6.1-sol",
-      "thinking": "low",
+      "runtime": "claude-code",
+      "model": "sonnet",
       "readOnly": true
     }
   },
