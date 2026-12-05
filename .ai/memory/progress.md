@@ -1,6 +1,10 @@
 # Progress
 
-**Last Updated:** 2026-12-02
+**Last Updated:** 2026-12-05
+**Status: FROZEN.** Repository archived as history (tag `pi-final`); work continues in
+[claude-brains](https://github.com/falconandrea/claude-brains). Nothing below is
+updated any more; the Claude Code runtime pilot (commit `7b13282`) is kept as an
+unfinished experiment.
 **Current Phase:** Global workflow validation complete; M4 rollout and
 existing technical follow-ups remain open. Post-stop plan revision:
 T1–T10 implemented and approved — T7 committed (`94cc164`), T8
