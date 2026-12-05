@@ -1,9 +1,8 @@
 # 🤖 agent-brains
 
-> **Status: frozen (2026-12-05).** The Pi workflow engine and this catalog are
-> no longer updated. Development continues in the successor repository
-> [claude-brains](https://github.com/falconandrea/claude-brains), built around
-> Claude Code. This repository is kept as history; the last state is tagged
+> **Status: frozen (2026-12-05).** This repository is archived because I am no
+> longer working on this Pi workflow. I am building a new one, which is currently
+> in development. This repository is kept as history; the last state is tagged
 > `pi-final`.
 
 Centralized repository for AI agent configurations, skills, and project templates. Share cognitive abilities across projects and bootstrap AI-native context structures.
